@@ -13,19 +13,21 @@
         "随机id",
         "id"
       ],
-      "features": {
-        "code": "uuid_gen",
-        "explain": "生成随机 UUID v4 与短 ID",
-        "cmds": [
-          "uuid",
-          "guid",
-          "随机id"
-        ]
-      },
+      "features": [
+        {
+          "code": "uuid_gen",
+          "explain": "生成随机 UUID v4 与短 ID",
+          "cmds": [
+            "uuid",
+            "guid",
+            "随机id"
+          ]
+        }
+      ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.0/demo-uuid-gen.exe",
-      "sha256": "09bab15eef5a3e0112fa2e0ae1d4ee3ae9ac741f76bb152fc0b74daf958cff18",
+      "sha256": "18ae1d0bad992dca3dff87d82890a9b63d714c194dcf3539b2f6b302cd4fe335",
       "size_kb": 293,
-      "updated_at": "2026-12-17T02:49:29Z"
+      "updated_at": "2026-12-17T02:51:57Z"
     }
   ]
 }
