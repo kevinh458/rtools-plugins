@@ -182,14 +182,25 @@ jobs:
             throw "Failed to create or upload GitHub Release for $tag"
           }
 
+          $keywordsList = [System.Collections.Generic.List[object]]::new()
+          foreach ($k in @($manifest.keywords)) {
+            if ($null -ne $k) { $keywordsList.Add($k) }
+          }
+          $featuresList = [System.Collections.Generic.List[object]]::new()
+          if ($null -ne $manifest.features) {
+            foreach ($f in @($manifest.features)) {
+              if ($null -ne $f) { $featuresList.Add($f) }
+            }
+          }
+
           $meta = [ordered]@{
             id           = $id
             name         = $name
             version      = $ver
             description  = $desc
             author       = $author
-            keywords     = @($manifest.keywords)
-            features     = if ($manifest.features) { @($manifest.features) } else { @() }
+            keywords     = $keywordsList
+            features     = $featuresList
             download_url = "https://github.com/$repo/releases/download/$tag/$assetExeName"
             sha256       = $sha256
             size_kb      = $sizeKb
@@ -242,6 +253,17 @@ jobs:
           for meta_file in sorted(glob.glob("built-artifacts/meta-*.json")):
               with open(meta_file, "r", encoding="utf-8-sig") as f:
                   entry = json.load(f)
+              if isinstance(entry.get("keywords"), str):
+                  entry["keywords"] = [entry["keywords"]]
+              elif entry.get("keywords") is None:
+                  entry["keywords"] = []
+              if isinstance(entry.get("features"), dict):
+                  entry["features"] = [entry["features"]]
+              elif entry.get("features") is None:
+                  entry["features"] = []
+              for feat in entry["features"]:
+                  if isinstance(feat, dict) and isinstance(feat.get("cmds"), str):
+                      feat["cmds"] = [feat["cmds"]]
               by_id[entry["id"]] = entry
 
           reg["registry_name"] = reg.get("registry_name") or "RTools 官方插件源"
