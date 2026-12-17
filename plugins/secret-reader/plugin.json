@@ -1,7 +1,7 @@
 {
   "id": "secret-reader",
   "name": "摸鱼阅读",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "高隐蔽性上班摸鱼本地电子书阅读器：支持 TXT/EPUB/MOBI、真透明伪装悬浮窗、5 种鼠标快速隐藏、全局老板键与翻页热键、自动翻页、章节跳转与全文搜索跳转",
   "author": "kevinh458",
   "badge": "效率摸鱼",

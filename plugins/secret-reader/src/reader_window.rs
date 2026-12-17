@@ -98,6 +98,7 @@ pub enum ReaderEvent {
     AutoPageChanged(bool),
     WindowMoveChanged(bool),
     BossHiddenChanged,
+    BossToggleMainWindow,
     OpenBookshelf,
     OpenSettings,
     OpenChapters,
@@ -409,6 +410,8 @@ impl ReaderRuntime {
 
     fn toggle_boss_hide(&mut self) {
         if !self.is_open {
+            // No floating reader open yet: toggle hiding/showing the bookshelf main window!
+            self.emit(ReaderEvent::BossToggleMainWindow);
             return;
         }
         self.boss_hidden = !self.boss_hidden;
@@ -446,7 +449,7 @@ impl ReaderRuntime {
         self.boss_hidden = false;
         self.active_flag.store(false, Ordering::SeqCst);
         self.boss_flag.store(false, Ordering::SeqCst);
-        self.unregister_all_hotkeys();
+        self.sync_global_hotkeys();
         self.stop_all_timers();
         unsafe {
             ShowWindow(self.hwnd, SW_HIDE);
@@ -508,11 +511,19 @@ impl ReaderRuntime {
 
     fn sync_global_hotkeys(&self) {
         self.unregister_all_hotkeys();
-        if !self.is_open || !self.config.global_hotkeys_enabled {
+        if !self.config.global_hotkeys_enabled {
             return;
         }
-        let pairs: [(i32, &str); 8] = [
-            (HK_BOSS_TOGGLE, &self.config.hk_boss_toggle),
+        // Always register Boss Key even before opening a book so Alt+H works anytime!
+        unsafe {
+            if let Some((mods, vk)) = parse_global_hotkey(&self.config.hk_boss_toggle) {
+                let _ = RegisterHotKey(self.hwnd, HK_BOSS_TOGGLE, mods, vk);
+            }
+        }
+        if !self.is_open {
+            return;
+        }
+        let pairs: [(i32, &str); 7] = [
             (HK_PREV_PAGE, &self.config.hk_prev_page),
             (HK_NEXT_PAGE, &self.config.hk_next_page),
             (HK_PREV_CHAPTER, &self.config.hk_prev_chapter),
@@ -642,9 +653,9 @@ impl ReaderRuntime {
                     if !self.config.quick_hide_mode.is_enabled() {
                         self.visual_hide = VisualHideState::Visible;
                     }
+                    self.sync_global_hotkeys();
                     if self.is_open {
                         self.apply_window_styles_and_geometry(geom_changed);
-                        self.sync_global_hotkeys();
                         self.sync_timers();
                         self.render();
                     }
@@ -1166,8 +1177,16 @@ fn run_win32_reader_thread(
         }
         hwnd_atomic.store(hwnd as isize, Ordering::SeqCst);
 
-        // Drain any commands sent before hwnd became ready
-        let _ = PostMessageW(hwnd, WM_APP_CMD, 0, 0);
+        // Register default Boss Key immediately & process any queued startup commands
+        rt.sync_global_hotkeys();
+        if !rt.process_commands() {
+            DestroyWindow(hwnd);
+            if let Ok(mut guard) = RUNTIME_PTR.lock() {
+                *guard = 0;
+            }
+            hwnd_atomic.store(0, Ordering::SeqCst);
+            return;
+        }
 
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
@@ -1756,15 +1775,41 @@ unsafe fn draw_multiline_text_onto_argb(
         }
         let mut cur = String::new();
         let mut cur_w = 0.0f32;
-        for ch in para.chars() {
-            let cw = if ch.is_ascii() { avg_ascii } else { avg_cjk };
-            if !cur.is_empty() && cur_w + cw > avail_w {
-                lines.push(cur);
-                cur = String::new();
-                cur_w = 0.0;
+        let chars_vec: Vec<char> = para.chars().collect();
+        let mut i = 0;
+        while i < chars_vec.len() {
+            let ch = chars_vec[i];
+            if ch.is_ascii_alphanumeric() {
+                // Keep ASCII word intact when wrapping if it fits on one line
+                let start = i;
+                while i < chars_vec.len() && chars_vec[i].is_ascii_alphanumeric() {
+                    i += 1;
+                }
+                let word: String = chars_vec[start..i].iter().collect();
+                let word_w = (i - start) as f32 * avg_ascii;
+                if !cur.is_empty() && cur_w + word_w > avail_w && word_w <= avail_w {
+                    lines.push(cur.trim_end().to_string());
+                    cur = word;
+                    cur_w = word_w;
+                } else {
+                    cur.push_str(&word);
+                    cur_w += word_w;
+                }
+            } else {
+                let cw = if ch.is_ascii() { avg_ascii } else { avg_cjk };
+                if !cur.is_empty() && cur_w + cw > avail_w {
+                    lines.push(cur.trim_end().to_string());
+                    cur = String::new();
+                    cur_w = 0.0;
+                    if ch == ' ' {
+                        i += 1;
+                        continue;
+                    }
+                }
+                cur.push(ch);
+                cur_w += cw;
+                i += 1;
             }
-            cur.push(ch);
-            cur_w += cw;
         }
         if !cur.is_empty() {
             lines.push(cur);

@@ -115,7 +115,9 @@ impl SecretReaderApp {
 
     fn ensure_reader(&mut self, waker: Option<Waker>) -> &ReaderController {
         if self.reader.is_none() {
-            self.reader = Some(ReaderController::spawn(waker));
+            let ctrl = ReaderController::spawn(waker);
+            ctrl.send(ReaderCmd::ApplyConfig(self.config.clone()));
+            self.reader = Some(ctrl);
         }
         self.reader.as_ref().expect("reader initialized")
     }
@@ -404,6 +406,15 @@ impl SecretReaderApp {
                     self.save_config();
                 }
                 ReaderEvent::BossHiddenChanged => {}
+                ReaderEvent::BossToggleMainWindow => {
+                    if self.main_window_hidden {
+                        self.main_window_hidden = false;
+                        ctx.show_main_window();
+                    } else {
+                        self.main_window_hidden = true;
+                        ctx.hide_main_window();
+                    }
+                }
                 ReaderEvent::OpenBookshelf => {
                     self.main_window_hidden = false;
                     ctx.show_main_window();
@@ -645,9 +656,10 @@ impl SecretReaderApp {
                                 let mut card = ui
                                     .column()
                                     .w(192)
+                                    .h(196)
                                     .rounded_lg()
                                     .bg(t.surface)
-                                    .overflow_hidden();
+                                    .hover(|s| s.border(1.5, t.accent));
                                 card = if is_active {
                                     card.border(2.0, t.accent)
                                 } else {
@@ -661,6 +673,7 @@ impl SecretReaderApp {
                                         .h(124)
                                         .p(12)
                                         .gap(6)
+                                        .rounded_md()
                                         .bg(Color::hex(c_dark))
                                         .children(|ui| {
                                             ui.row().w_fill().items_center().children(|ui| {
