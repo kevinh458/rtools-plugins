@@ -120,7 +120,7 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc
+          targets: x86_64-pc-windows-msvc, wasm32-unknown-unknown
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -131,9 +131,19 @@ jobs:
       - name: Build plugin binary
         shell: pwsh
         working-directory: plugins/${{ matrix.plugin }}
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
-        run: cargo build --release
+        run: |
+          $manifest = Get-Content -Raw -Encoding UTF8 "plugin.json" | ConvertFrom-Json
+          $entry = [string]$manifest.entry
+          if ($entry.ToLowerInvariant().EndsWith(".wasm")) {
+            Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+            cargo build --release --target wasm32-unknown-unknown
+          } else {
+            $env:RUSTFLAGS = "-C target-feature=+crt-static"
+            cargo build --release
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cargo build failed with exit code $LASTEXITCODE"
+          }
 
       - name: Publish plugin release & emit metadata
         shell: pwsh
@@ -152,38 +162,56 @@ jobs:
           $badge = if ($null -ne $manifest.badge) { [string]$manifest.badge } else { "" }
           $icon = if ($null -ne $manifest.icon) { [string]$manifest.icon } else { "" }
           $mode = if ($null -ne $manifest.mode) { [string]$manifest.mode } else { "" }
+          $minRtools = if ($null -ne $manifest.min_rtools) { [string]$manifest.min_rtools } else { "" }
+          $panelProtocol = $manifest.panel_protocol
           $entry = [string]$manifest.entry
+          $isWasm = $entry.ToLowerInvariant().EndsWith(".wasm")
 
-          $relDir = Join-Path $pluginDir "target\release"
-          $builtExe = Join-Path $relDir $entry
-          if (-not (Test-Path $builtExe)) {
-            $firstExe = Get-ChildItem -Path $relDir -Filter "*.exe" -File | Select-Object -First 1
-            if (-not $firstExe) {
-              throw "No compiled .exe found in $relDir"
+          if ($isWasm) {
+            $relDir = Join-Path $pluginDir "target\wasm32-unknown-unknown\release"
+            $builtBin = Join-Path $relDir $entry
+            if (-not (Test-Path $builtBin)) {
+              $firstWasm = Get-ChildItem -Path $relDir -Filter "*.wasm" -File | Select-Object -First 1
+              if (-not $firstWasm) {
+                throw "No compiled .wasm found in $relDir"
+              }
+              $builtBin = $firstWasm.FullName
             }
-            $builtExe = $firstExe.FullName
+            $assetName = "$id.wasm"
+            $targetLabel = "WASM32 sandbox"
+          } else {
+            $relDir = Join-Path $pluginDir "target\release"
+            $builtBin = Join-Path $relDir $entry
+            if (-not (Test-Path $builtBin)) {
+              $firstExe = Get-ChildItem -Path $relDir -Filter "*.exe" -File | Select-Object -First 1
+              if (-not $firstExe) {
+                throw "No compiled .exe found in $relDir"
+              }
+              $builtBin = $firstExe.FullName
+            }
+            $assetName = "$id.exe"
+            $targetLabel = "Windows x64"
           }
 
           $outDir = Join-Path $PWD "out"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-          $assetExeName = "$id.exe"
-          $assetExePath = Join-Path $outDir $assetExeName
-          Copy-Item $builtExe $assetExePath -Force
+          $assetPath = Join-Path $outDir $assetName
+          Copy-Item $builtBin $assetPath -Force
 
-          $sha256 = (Get-FileHash -Algorithm SHA256 -Path $assetExePath).Hash.ToLowerInvariant()
-          $sizeKb = [int][math]::Ceiling((Get-Item $assetExePath).Length / 1024.0)
-          "$sha256  $assetExeName" | Set-Content -Path (Join-Path $outDir "$assetExeName.sha256") -Encoding ascii
+          $sha256 = (Get-FileHash -Algorithm SHA256 -Path $assetPath).Hash.ToLowerInvariant()
+          $sizeKb = [int][math]::Ceiling((Get-Item $assetPath).Length / 1024.0)
+          "$sha256  $assetName" | Set-Content -Path (Join-Path $outDir "$assetName.sha256") -Encoding ascii
 
           $tag = "$id-v$ver"
           $repo = "${{ github.repository }}"
 
           gh release view $tag --repo $repo 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $assetExePath (Join-Path $outDir "$assetExeName.sha256") --clobber --repo $repo
+            gh release upload $tag $assetPath (Join-Path $outDir "$assetName.sha256") --clobber --repo $repo
           } else {
-            $notes = "Automated Windows x64 build for RTools plugin **$name** (``$id``) ``v$ver``.`n`nSHA-256: ``$sha256``"
-            gh release create $tag $assetExePath (Join-Path $outDir "$assetExeName.sha256") `
+            $notes = "Automated $targetLabel build for RTools plugin **$name** (``$id``) ``v$ver``.`n`nSHA-256: ``$sha256``"
+            gh release create $tag $assetPath (Join-Path $outDir "$assetName.sha256") `
               --repo $repo `
               --title "$name ($id) v$ver" `
               --notes $notes
@@ -202,6 +230,12 @@ jobs:
               if ($null -ne $m) { $matchersList.Add($m) }
             }
           }
+          $permissionsList = [System.Collections.Generic.List[object]]::new()
+          if ($null -ne $manifest.permissions) {
+            foreach ($p in @($manifest.permissions)) {
+              if ($null -ne $p) { $permissionsList.Add($p) }
+            }
+          }
           $featuresList = [System.Collections.Generic.List[object]]::new()
           if ($null -ne $manifest.features) {
             foreach ($f in @($manifest.features)) {
@@ -218,13 +252,18 @@ jobs:
             badge        = $badge
             icon         = $icon
             mode         = $mode
+            min_rtools   = $minRtools
+            permissions  = $permissionsList
             keywords     = $keywordsList
             matchers     = $matchersList
             features     = $featuresList
-            download_url = "https://github.com/$repo/releases/download/$tag/$assetExeName"
+            download_url = "https://github.com/$repo/releases/download/$tag/$assetName"
             sha256       = $sha256
             size_kb      = $sizeKb
             updated_at   = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+          }
+          if ($null -ne $panelProtocol) {
+            $meta["panel_protocol"] = [int]$panelProtocol
           }
           $meta | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $outDir "meta-$id.json") -Encoding UTF8
 
@@ -235,6 +274,7 @@ jobs:
           path: |
             out/meta-*.json
             out/*.exe
+            out/*.wasm
           if-no-files-found: error
 
   update-registry:
@@ -281,6 +321,10 @@ jobs:
                   entry["matchers"] = [entry["matchers"]]
               elif entry.get("matchers") is None:
                   entry["matchers"] = []
+              if isinstance(entry.get("permissions"), str):
+                  entry["permissions"] = [entry["permissions"]]
+              elif entry.get("permissions") is None:
+                  entry["permissions"] = []
               if isinstance(entry.get("features"), dict):
                   entry["features"] = [entry["features"]]
               elif entry.get("features") is None:
@@ -337,9 +381,10 @@ jobs:
               reg = json.load(f)
 
           for p in reg.get("plugins", []):
-              fname = f"{p['id']}-v{p['version']}.exe"
+              ext = ".wasm" if str(p.get("download_url", "")).lower().endswith(".wasm") else ".exe"
+              fname = f"{p['id']}-v{p['version']}{ext}"
               dest = os.path.join("pages_dist", "bin", fname)
-              local_built = os.path.join("built-artifacts", f"{p['id']}.exe")
+              local_built = os.path.join("built-artifacts", f"{p['id']}{ext}")
               if os.path.isfile(local_built):
                   with open(local_built, "rb") as src, open(dest, "wb") as dst:
                       dst.write(src.read())

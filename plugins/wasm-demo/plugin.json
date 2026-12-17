@@ -1,0 +1,22 @@
+{
+  "id": "wasm-demo",
+  "name": "WASM 编码与 UUID 工具箱",
+  "version": "1.0.0",
+  "description": "运行在零权限 WASM 沙箱中的轻量编码工具箱：UUID v4 生成、Base64 编解码、URL 编解码（宿主原生 CPUI 渲染）",
+  "author": "kevinh458",
+  "badge": "WASM 沙箱",
+  "mode": "panel",
+  "min_rtools": ">=0.2.3",
+  "panel_protocol": 1,
+  "permissions": [],
+  "keywords": ["wasm", "uuid", "base64", "urlencode", "编码", "解码"],
+  "matchers": [],
+  "features": [
+    {
+      "code": "wasm_demo",
+      "explain": "零权限 WASM 沙箱：UUID 生成 / Base64 / URL 编解码",
+      "cmds": ["wasm", "base64", "urlencode", "编码"]
+    }
+  ],
+  "entry": "wasm-demo.wasm"
+}

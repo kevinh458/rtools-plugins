@@ -5,10 +5,15 @@
 //! UI trees over persistent NDJSON stdin/stdout directly to the RTools host window.
 
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -299,6 +304,8 @@ pub enum PanelNode {
         vertical: bool,
     },
     Spacer,
+    #[serde(other)]
+    Unknown,
 }
 
 fn default_true() -> bool {
@@ -352,6 +359,8 @@ pub enum PanelToHostMsg {
         #[serde(flatten)]
         effect: PanelEffect,
     },
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -390,6 +399,8 @@ pub enum HostToPanelMsg {
         dark_mode: bool,
     },
     Exit,
+    #[serde(other)]
+    Unknown,
 }
 
 // ---------------------------------------------------------------------------
@@ -469,254 +480,263 @@ pub fn btn(id: impl Into<String>, label: impl Into<String>) -> PanelNode {
 }
 
 // ---------------------------------------------------------------------------
-// Host Channel & Event Loop Runner
+// Host Channel & Event Loop Runner (Native child process mode)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone)]
-pub struct PanelWaker {
-    tx: Sender<LoopSignal>,
-}
+#[cfg(not(target_arch = "wasm32"))]
+mod native_runner {
+    use super::*;
 
-impl PanelWaker {
-    pub fn wake(&self) {
-        let _ = self.tx.send(LoopSignal::Wake);
-    }
-}
-
-#[derive(Clone)]
-pub struct PanelHost {
-    out: Arc<Mutex<BufWriter<io::Stdout>>>,
-    waker: PanelWaker,
-}
-
-impl PanelHost {
-    pub fn waker(&self) -> PanelWaker {
-        self.waker.clone()
+    #[derive(Clone)]
+    pub struct PanelWaker {
+        tx: Sender<LoopSignal>,
     }
 
-    pub fn send_msg(&self, msg: &PanelToHostMsg) {
-        if let Ok(mut guard) = self.out.lock()
-            && let Ok(json) = serde_json::to_string(msg)
-        {
-            let _ = writeln!(guard, "{json}");
-            let _ = guard.flush();
+    impl PanelWaker {
+        pub fn wake(&self) {
+            let _ = self.tx.send(LoopSignal::Wake);
         }
     }
 
-    pub fn render(&self, view: PanelView) {
-        self.send_msg(&PanelToHostMsg::Render { view });
+    #[derive(Clone)]
+    pub struct PanelHost {
+        out: Arc<Mutex<BufWriter<io::Stdout>>>,
+        waker: PanelWaker,
     }
 
-    pub fn effect(&self, effect: PanelEffect) {
-        self.send_msg(&PanelToHostMsg::Effect { effect });
-    }
+    impl PanelHost {
+        pub fn waker(&self) -> PanelWaker {
+            self.waker.clone()
+        }
 
-    pub fn toast(&self, msg: impl Into<String>) {
-        self.effect(PanelEffect {
-            toast: Some(msg.into()),
-            ..Default::default()
-        });
-    }
-
-    pub fn copy_text(&self, text: impl Into<String>) {
-        self.effect(PanelEffect {
-            copy_text: Some(text.into()),
-            ..Default::default()
-        });
-    }
-
-    pub fn hide_window(&self) {
-        self.effect(PanelEffect {
-            hide_window: true,
-            ..Default::default()
-        });
-    }
-
-    pub fn close_plugin(&self) {
-        self.effect(PanelEffect {
-            close_plugin: true,
-            ..Default::default()
-        });
-    }
-
-    pub fn toggle_theme(&self) {
-        self.effect(PanelEffect {
-            toggle_theme: true,
-            ..Default::default()
-        });
-    }
-
-    pub fn set_sub_query(&self, query: impl Into<String>) {
-        self.effect(PanelEffect {
-            set_sub_query: Some(query.into()),
-            ..Default::default()
-        });
-    }
-}
-
-pub trait PanelApp {
-    fn on_enter(&mut self, query: &str, dark_mode: bool, host: &PanelHost);
-    fn on_query_change(&mut self, _query: &str, _host: &PanelHost) {}
-    fn on_action(&mut self, _id: &str, _value: Option<&str>, _host: &PanelHost) {}
-    /// Returns `true` if the plugin wants to immediately push a refreshed `PanelView`.
-    /// Returning `false` avoids unnecessary view round-trips while the user types into
-    /// host-buffered form/editor inputs.
-    fn on_input_change(&mut self, _id: &str, _value: &str, _host: &PanelHost) -> bool {
-        true
-    }
-    fn on_key(&mut self, _key: &str, _ctrl: bool, _shift: bool, _alt: bool, _host: &PanelHost) {}
-    fn on_drop_files(&mut self, _paths: &[String], _host: &PanelHost) {}
-    fn on_theme_change(&mut self, _dark_mode: bool, _host: &PanelHost) {}
-    /// Called on background `waker.wake()` or periodic timeout. Returns `true` if UI changed.
-    fn poll(&mut self, _host: &PanelHost) -> bool {
-        false
-    }
-    /// Optional periodic wake interval (e.g. debounce timer or process list auto-refresh).
-    fn tick_interval(&self) -> Option<Duration> {
-        None
-    }
-    fn on_exit(&mut self) {}
-    fn view(&self) -> PanelView;
-}
-
-enum LoopSignal {
-    HostMsg(HostToPanelMsg),
-    Wake,
-    Eof,
-}
-
-/// Runs a lightweight `mode: "panel"` plugin connected to RTools over stdin/stdout NDJSON.
-/// Immediately exits if invoked outside the RTools host (`RTOOLS_PANEL_PROTOCOL` missing).
-pub fn run_panel_plugin<A: PanelApp>(mut app: A) {
-    // Enforce host dependency: refuse standalone accidental double-click launches cleanly.
-    if std::env::var_os("RTOOLS_PANEL_PROTOCOL").is_none() {
-        return;
-    }
-
-    let (sig_tx, sig_rx) = mpsc::channel::<LoopSignal>();
-    let waker = PanelWaker { tx: sig_tx.clone() };
-    let host = PanelHost {
-        out: Arc::new(Mutex::new(BufWriter::new(io::stdout()))),
-        waker,
-    };
-
-    let reader_tx = sig_tx.clone();
-    thread::spawn(move || {
-        let stdin = io::stdin();
-        let mut reader = BufReader::new(stdin.lock());
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) => {
-                    let _ = reader_tx.send(LoopSignal::Eof);
-                    break;
-                }
-                Ok(_) => {
-                    let trimmed = line.trim();
-                    if trimmed.is_empty() {
-                        continue;
-                    }
-                    if let Ok(msg) = serde_json::from_str::<HostToPanelMsg>(trimmed) {
-                        if reader_tx.send(LoopSignal::HostMsg(msg)).is_err() {
-                            break;
-                        }
-                    }
-                }
-                Err(_) => {
-                    let _ = reader_tx.send(LoopSignal::Eof);
-                    break;
-                }
+        pub fn send_msg(&self, msg: &PanelToHostMsg) {
+            if let Ok(mut guard) = self.out.lock()
+                && let Ok(json) = serde_json::to_string(msg)
+            {
+                let _ = writeln!(guard, "{json}");
+                let _ = guard.flush();
             }
         }
-    });
 
-    loop {
-        let sig = match app.tick_interval() {
-            Some(dur) => match sig_rx.recv_timeout(dur) {
-                Ok(s) => s,
-                Err(RecvTimeoutError::Timeout) => LoopSignal::Wake,
-                Err(RecvTimeoutError::Disconnected) => LoopSignal::Eof,
-            },
-            None => match sig_rx.recv() {
-                Ok(s) => s,
-                Err(_) => LoopSignal::Eof,
-            },
+        pub fn render(&self, view: PanelView) {
+            self.send_msg(&PanelToHostMsg::Render { view });
+        }
+
+        pub fn effect(&self, effect: PanelEffect) {
+            self.send_msg(&PanelToHostMsg::Effect { effect });
+        }
+
+        pub fn toast(&self, msg: impl Into<String>) {
+            self.effect(PanelEffect {
+                toast: Some(msg.into()),
+                ..Default::default()
+            });
+        }
+
+        pub fn copy_text(&self, text: impl Into<String>) {
+            self.effect(PanelEffect {
+                copy_text: Some(text.into()),
+                ..Default::default()
+            });
+        }
+
+        pub fn hide_window(&self) {
+            self.effect(PanelEffect {
+                hide_window: true,
+                ..Default::default()
+            });
+        }
+
+        pub fn close_plugin(&self) {
+            self.effect(PanelEffect {
+                close_plugin: true,
+                ..Default::default()
+            });
+        }
+
+        pub fn toggle_theme(&self) {
+            self.effect(PanelEffect {
+                toggle_theme: true,
+                ..Default::default()
+            });
+        }
+
+        pub fn set_sub_query(&self, query: impl Into<String>) {
+            self.effect(PanelEffect {
+                set_sub_query: Some(query.into()),
+                ..Default::default()
+            });
+        }
+    }
+
+    pub trait PanelApp {
+        fn on_enter(&mut self, query: &str, dark_mode: bool, host: &PanelHost);
+        fn on_query_change(&mut self, _query: &str, _host: &PanelHost) {}
+        fn on_action(&mut self, _id: &str, _value: Option<&str>, _host: &PanelHost) {}
+        /// Returns `true` if the plugin wants to immediately push a refreshed `PanelView`.
+        /// Returning `false` avoids unnecessary view round-trips while the user types into
+        /// host-buffered form/editor inputs.
+        fn on_input_change(&mut self, _id: &str, _value: &str, _host: &PanelHost) -> bool {
+            true
+        }
+        fn on_key(&mut self, _key: &str, _ctrl: bool, _shift: bool, _alt: bool, _host: &PanelHost) {}
+        fn on_drop_files(&mut self, _paths: &[String], _host: &PanelHost) {}
+        fn on_theme_change(&mut self, _dark_mode: bool, _host: &PanelHost) {}
+        /// Called on background `waker.wake()` or periodic timeout. Returns `true` if UI changed.
+        fn poll(&mut self, _host: &PanelHost) -> bool {
+            false
+        }
+        /// Optional periodic wake interval (e.g. debounce timer or process list auto-refresh).
+        fn tick_interval(&self) -> Option<Duration> {
+            None
+        }
+        fn on_exit(&mut self) {}
+        fn view(&self) -> PanelView;
+    }
+
+    enum LoopSignal {
+        HostMsg(HostToPanelMsg),
+        Wake,
+        Eof,
+    }
+
+    /// Runs a lightweight `mode: "panel"` plugin connected to RTools over stdin/stdout NDJSON.
+    /// Immediately exits if invoked outside the RTools host (`RTOOLS_PANEL_PROTOCOL` missing).
+    pub fn run_panel_plugin<A: PanelApp>(mut app: A) {
+        // Enforce host dependency: refuse standalone accidental double-click launches cleanly.
+        if std::env::var_os("RTOOLS_PANEL_PROTOCOL").is_none() {
+            return;
+        }
+
+        let (sig_tx, sig_rx) = mpsc::channel::<LoopSignal>();
+        let waker = PanelWaker { tx: sig_tx.clone() };
+        let host = PanelHost {
+            out: Arc::new(Mutex::new(BufWriter::new(io::stdout()))),
+            waker,
         };
 
-        let mut need_render = false;
-        let mut should_exit = false;
+        let reader_tx = sig_tx.clone();
+        thread::spawn(move || {
+            let stdin = io::stdin();
+            let mut reader = BufReader::new(stdin.lock());
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) => {
+                        let _ = reader_tx.send(LoopSignal::Eof);
+                        break;
+                    }
+                    Ok(_) => {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        if let Ok(msg) = serde_json::from_str::<HostToPanelMsg>(trimmed) {
+                            if reader_tx.send(LoopSignal::HostMsg(msg)).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        let _ = reader_tx.send(LoopSignal::Eof);
+                        break;
+                    }
+                }
+            }
+        });
 
-        let handle_one = |s: LoopSignal, app: &mut A, need_render: &mut bool, should_exit: &mut bool| {
-            match s {
-                LoopSignal::HostMsg(msg) => match msg {
-                    HostToPanelMsg::Enter { query, dark_mode } => {
-                        app.on_enter(&query, dark_mode, &host);
-                        *need_render = true;
-                    }
-                    HostToPanelMsg::QueryChange { query } => {
-                        app.on_query_change(&query, &host);
-                        *need_render = true;
-                    }
-                    HostToPanelMsg::Action { id, value } => {
-                        app.on_action(&id, value.as_deref(), &host);
-                        *need_render = true;
-                    }
-                    HostToPanelMsg::InputChange { id, value } => {
-                        if app.on_input_change(&id, &value, &host) {
+        loop {
+            let sig = match app.tick_interval() {
+                Some(dur) => match sig_rx.recv_timeout(dur) {
+                    Ok(s) => s,
+                    Err(RecvTimeoutError::Timeout) => LoopSignal::Wake,
+                    Err(RecvTimeoutError::Disconnected) => LoopSignal::Eof,
+                },
+                None => match sig_rx.recv() {
+                    Ok(s) => s,
+                    Err(_) => LoopSignal::Eof,
+                },
+            };
+
+            let mut need_render = false;
+            let mut should_exit = false;
+
+            let handle_one = |s: LoopSignal, app: &mut A, need_render: &mut bool, should_exit: &mut bool| {
+                match s {
+                    LoopSignal::HostMsg(msg) => match msg {
+                        HostToPanelMsg::Enter { query, dark_mode } => {
+                            app.on_enter(&query, dark_mode, &host);
+                            *need_render = true;
+                        }
+                        HostToPanelMsg::QueryChange { query } => {
+                            app.on_query_change(&query, &host);
+                            *need_render = true;
+                        }
+                        HostToPanelMsg::Action { id, value } => {
+                            app.on_action(&id, value.as_deref(), &host);
+                            *need_render = true;
+                        }
+                        HostToPanelMsg::InputChange { id, value } => {
+                            if app.on_input_change(&id, &value, &host) {
+                                *need_render = true;
+                            }
+                        }
+                        HostToPanelMsg::Key {
+                            key,
+                            ctrl,
+                            shift,
+                            alt,
+                        } => {
+                            app.on_key(&key, ctrl, shift, alt, &host);
+                            *need_render = true;
+                        }
+                        HostToPanelMsg::DropFiles { paths } => {
+                            app.on_drop_files(&paths, &host);
+                            *need_render = true;
+                        }
+                        HostToPanelMsg::ThemeChange { dark_mode } => {
+                            app.on_theme_change(dark_mode, &host);
+                            *need_render = true;
+                        }
+                        HostToPanelMsg::Exit => {
+                            *should_exit = true;
+                        }
+                        HostToPanelMsg::Unknown => {}
+                    },
+                    LoopSignal::Wake => {
+                        if app.poll(&host) {
                             *need_render = true;
                         }
                     }
-                    HostToPanelMsg::Key {
-                        key,
-                        ctrl,
-                        shift,
-                        alt,
-                    } => {
-                        app.on_key(&key, ctrl, shift, alt, &host);
-                        *need_render = true;
-                    }
-                    HostToPanelMsg::DropFiles { paths } => {
-                        app.on_drop_files(&paths, &host);
-                        *need_render = true;
-                    }
-                    HostToPanelMsg::ThemeChange { dark_mode } => {
-                        app.on_theme_change(dark_mode, &host);
-                        *need_render = true;
-                    }
-                    HostToPanelMsg::Exit => {
+                    LoopSignal::Eof => {
                         *should_exit = true;
                     }
-                },
-                LoopSignal::Wake => {
-                    if app.poll(&host) {
-                        *need_render = true;
-                    }
                 }
-                LoopSignal::Eof => {
-                    *should_exit = true;
+            };
+
+            handle_one(sig, &mut app, &mut need_render, &mut should_exit);
+            // Coalesce burst events (e.g. rapid typing or multiple background wakes) before rendering once.
+            while !should_exit {
+                match sig_rx.try_recv() {
+                    Ok(extra) => handle_one(extra, &mut app, &mut need_render, &mut should_exit),
+                    Err(_) => break,
                 }
             }
-        };
 
-        handle_one(sig, &mut app, &mut need_render, &mut should_exit);
-        // Coalesce burst events (e.g. rapid typing or multiple background wakes) before rendering once.
-        while !should_exit {
-            match sig_rx.try_recv() {
-                Ok(extra) => handle_one(extra, &mut app, &mut need_render, &mut should_exit),
-                Err(_) => break,
+            if should_exit {
+                app.on_exit();
+                break;
             }
-        }
-
-        if should_exit {
-            app.on_exit();
-            break;
-        }
-        if app.poll(&host) {
-            need_render = true;
-        }
-        if need_render {
-            host.render(app.view());
+            if app.poll(&host) {
+                need_render = true;
+            }
+            if need_render {
+                host.render(app.view());
+            }
         }
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use native_runner::{PanelApp, PanelHost, PanelWaker, run_panel_plugin};
