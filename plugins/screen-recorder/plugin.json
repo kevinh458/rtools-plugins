@@ -1,0 +1,19 @@
+{
+  "id": "screen-recorder",
+  "name": "录屏助手",
+  "version": "1.0.0",
+  "description": "全屏/窗口/框选区域录屏，支持扬声器(WASAPI)+麦克风双轨混音、FFmpeg 路径管理与一键极速下载",
+  "author": "kevinh458",
+  "badge": "效率工具",
+  "mode": "window",
+  "keywords": ["record", "screen", "luping", "lp", "录屏", "录屏助手", "录制", "gif", "视频"],
+  "matchers": [],
+  "features": [
+    {
+      "code": "screen_recorder",
+      "explain": "全屏/窗口/区域录屏并支持一键下载 FFmpeg",
+      "cmds": ["record", "luping", "录屏", "录屏助手", "gif"]
+    }
+  ],
+  "entry": "screen-recorder.exe"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "remote-desktop",
+  "name": "远程桌面管理 (RemoteLI)",
+  "version": "1.0.0",
+  "description": "管理并一键免密连接 Windows RDP 远程桌面服务器",
+  "author": "kevinh458",
+  "badge": "远程桌面",
+  "mode": "window",
+  "keywords": ["remote", "remoteli", "rdp", "mstsc", "远程桌面", "远程", "服务器", "yc"],
+  "matchers": ["ip_or_host_port"],
+  "features": [
+    {
+      "code": "remote_desktop",
+      "explain": "管理与一键连接 RDP 远程桌面",
+      "cmds": ["remote", "rdp", "mstsc", "远程桌面", "远程"]
+    }
+  ],
+  "entry": "remote-desktop.exe"
+}

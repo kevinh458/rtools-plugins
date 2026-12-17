@@ -1,0 +1,30 @@
+[package]
+name = "screen-recorder"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+cpui = "0.3.0"
+rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk" }
+serde = { version = "1", features = ["derive"] }
+chrono = "0.4"
+ureq = "2"
+flate2 = "1"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

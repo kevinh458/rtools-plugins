@@ -1,0 +1,19 @@
+{
+  "id": "json-editor",
+  "name": "JSON 编辑器",
+  "version": "1.0.0",
+  "description": "智能括号补全与回车自动缩进、行号折叠、括号匹配高亮、JS 过滤、树形视图、Diff 对比与代码生成",
+  "author": "kevinh458",
+  "badge": "开发工具",
+  "mode": "window",
+  "keywords": ["json", "json编辑器", "json格式化", "格式化", "format", "pretty", "diff"],
+  "matchers": ["json_payload"],
+  "features": [
+    {
+      "code": "json_editor",
+      "explain": "格式化、校验、折叠与过滤 JSON",
+      "cmds": ["json", "json编辑器", "json格式化", "格式化"]
+    }
+  ],
+  "entry": "json-editor.exe"
+}

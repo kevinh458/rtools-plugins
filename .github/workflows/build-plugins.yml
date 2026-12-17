@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "plugins/**"
+      - "crates/**"
       - ".github/workflows/build-plugins.yml"
   workflow_dispatch:
     inputs:
@@ -77,16 +78,22 @@ jobs:
               if not has_before:
                   selected = all_plugins
               else:
-                  out = subprocess.check_output(
-                      ["git", "diff", "--name-only", before, sha, "--", "plugins/"],
+                  out_all = subprocess.check_output(
+                      ["git", "diff", "--name-only", before, sha, "--", "plugins/", "crates/"],
                       text=True,
                   )
                   changed_dirs = set()
-                  for line in out.splitlines():
+                  sdk_changed = False
+                  for line in out_all.splitlines():
                       parts = line.strip().split("/")
-                      if len(parts) >= 2 and parts[0] == "plugins":
+                      if len(parts) >= 1 and parts[0] == "crates":
+                          sdk_changed = True
+                      elif len(parts) >= 2 and parts[0] == "plugins":
                           changed_dirs.add(parts[1])
-                  selected = sorted(d for d in changed_dirs if valid_plugin_dir(d))
+                  if sdk_changed:
+                      selected = all_plugins
+                  else:
+                      selected = sorted(d for d in changed_dirs if valid_plugin_dir(d))
 
           print("Selected plugins:", selected)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
@@ -142,6 +149,8 @@ jobs:
           $ver = [string]$manifest.version
           $desc = [string]$manifest.description
           $author = [string]$manifest.author
+          $badge = if ($null -ne $manifest.badge) { [string]$manifest.badge } else { "" }
+          $mode = if ($null -ne $manifest.mode) { [string]$manifest.mode } else { "" }
           $entry = [string]$manifest.entry
 
           $relDir = Join-Path $pluginDir "target\release"
@@ -186,6 +195,12 @@ jobs:
           foreach ($k in @($manifest.keywords)) {
             if ($null -ne $k) { $keywordsList.Add($k) }
           }
+          $matchersList = [System.Collections.Generic.List[object]]::new()
+          if ($null -ne $manifest.matchers) {
+            foreach ($m in @($manifest.matchers)) {
+              if ($null -ne $m) { $matchersList.Add($m) }
+            }
+          }
           $featuresList = [System.Collections.Generic.List[object]]::new()
           if ($null -ne $manifest.features) {
             foreach ($f in @($manifest.features)) {
@@ -199,7 +214,10 @@ jobs:
             version      = $ver
             description  = $desc
             author       = $author
+            badge        = $badge
+            mode         = $mode
             keywords     = $keywordsList
+            matchers     = $matchersList
             features     = $featuresList
             download_url = "https://github.com/$repo/releases/download/$tag/$assetExeName"
             sha256       = $sha256
@@ -257,6 +275,10 @@ jobs:
                   entry["keywords"] = [entry["keywords"]]
               elif entry.get("keywords") is None:
                   entry["keywords"] = []
+              if isinstance(entry.get("matchers"), str):
+                  entry["matchers"] = [entry["matchers"]]
+              elif entry.get("matchers") is None:
+                  entry["matchers"] = []
               if isinstance(entry.get("features"), dict):
                   entry["features"] = [entry["features"]]
               elif entry.get("features") is None:
