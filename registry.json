@@ -33,19 +33,21 @@
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.1/demo-uuid-gen.wasm",
       "sha256": "588ef3e5b1ed3532b801db35251a9f2be3e18561702a142a2b74430be136815a",
       "size_kb": 84,
-      "updated_at": "2026-12-17T07:35:12Z"
+      "updated_at": "2026-12-17T09:11:46Z"
     },
     {
       "id": "dev-toolbox",
       "name": "DevBox 开发工具箱",
-      "version": "1.0.1",
-      "description": "离线开发常用工具箱：二维码生成、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
+      "version": "1.0.2",
+      "description": "离线开发常用工具箱：二维码生成与解码、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
       "author": "kevinh458",
       "badge": "开发工具",
       "icon": "https://raw.githubusercontent.com/kevinh458/rtools-plugins/main/plugins/dev-toolbox/logo.png",
       "mode": "panel",
-      "min_rtools": ">=0.2.3",
-      "permissions": [],
+      "min_rtools": ">=0.2.7",
+      "permissions": [
+        "fs"
+      ],
       "keywords": [
         "devbox",
         "toolbox",
@@ -84,13 +86,15 @@
         "qr",
         "雪花",
         "雪花id",
-        "snowflake"
+        "snowflake",
+        "二维码解码",
+        "qrdecode"
       ],
       "matchers": [],
       "features": [
         {
           "code": "dev_toolbox",
-          "explain": "DevBox 离线开发工具箱：二维码/雪花ID/编码/哈希/加密/时间/文本/JSON/换算等 25 个常用工具",
+          "explain": "DevBox 离线开发工具箱：二维码生成与解码/雪花ID/编码/哈希/加密/时间/文本/JSON/换算等 25 个常用工具",
           "cmds": [
             "devbox",
             "toolbox",
@@ -120,14 +124,17 @@
             "单位换算",
             "子网",
             "crontab",
-            "sql"
+            "sql",
+            "二维码解码",
+            "qrcode解码",
+            "qrdecode"
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/dev-toolbox-v1.0.1/dev-toolbox.wasm",
-      "sha256": "1f44f4e0348f03cfddea8fa8813c60628544747f937932ea98d7338a4c097bb2",
-      "size_kb": 1493,
-      "updated_at": "2026-12-17T08:44:12Z",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/dev-toolbox-v1.0.2/dev-toolbox.wasm",
+      "sha256": "bf142b9a150f87c37532306b1373528b768b394c620265ca5283c8a0c1196751",
+      "size_kb": 2242,
+      "updated_at": "2026-12-17T09:12:44Z",
       "panel_protocol": 1
     },
     {
@@ -170,9 +177,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.2/hosts-switcher.wasm",
-      "sha256": "94fbdeca199e9b3508f9a6d6adea0302425cb0e8a8bd0607545002ab8a8bf3c1",
+      "sha256": "eb9946ddee1d978744ddbefb56de8b6076020b79e05ab56e9a2e19296e6c36f0",
       "size_kb": 156,
-      "updated_at": "2026-12-17T07:35:13Z",
+      "updated_at": "2026-12-17T09:11:53Z",
       "panel_protocol": 1
     },
     {
@@ -211,9 +218,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/json-editor-v1.0.0/json-editor.exe",
-      "sha256": "0ef447852e3f5d07195354714b47031e705ef1d25524eaca913fead02751ce31",
+      "sha256": "5f97bf80b151d3e45c6693a0ae1e676589eecc2b2938611d0726c5131378dc6e",
       "size_kb": 3293,
-      "updated_at": "2026-12-17T07:35:46Z"
+      "updated_at": "2026-12-17T09:12:42Z"
     },
     {
       "id": "kill-process",
@@ -256,7 +263,7 @@
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.2/kill-process.wasm",
       "sha256": "df97f2b057070d9fd12f078703a87eea7c4f3193b7729390a7e2447ebf7676df",
       "size_kb": 184,
-      "updated_at": "2026-12-17T07:35:18Z",
+      "updated_at": "2026-12-17T09:11:44Z",
       "panel_protocol": 1
     },
     {
@@ -295,9 +302,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.1/pulse-search.exe",
-      "sha256": "ac7e7af49e058853bb820de4cafb67eaefda4ad6f38f28df195f3e5cb8159516",
+      "sha256": "760bdeae7bcc61e115108f556fdab3b1cd87ea380ed48d3a84cccbb7cab17739",
       "size_kb": 599,
-      "updated_at": "2026-12-17T07:35:22Z"
+      "updated_at": "2026-12-17T09:12:36Z"
     },
     {
       "id": "remote-desktop",
@@ -342,7 +349,7 @@
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.2/remote-desktop.wasm",
       "sha256": "2a8b821739acc16bf1d8e858ffbd12cdc2bbc9d7ab8ede632553ccd90cc6684f",
       "size_kb": 164,
-      "updated_at": "2026-12-17T07:35:12Z",
+      "updated_at": "2026-12-17T09:11:51Z",
       "panel_protocol": 1
     },
     {
@@ -382,9 +389,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/screen-recorder-v1.0.0/screen-recorder.exe",
-      "sha256": "7c9c1d581ad7d05e6171df92db5b5471ae56558ffbab32469c01aa738c245b9b",
+      "sha256": "8e245fc34aa40693270c8d4b9a8c7ce1ee6ca45a3f58c27e0e4ea4c50162950b",
       "size_kb": 4635,
-      "updated_at": "2026-12-17T07:36:02Z"
+      "updated_at": "2026-12-17T09:12:59Z"
     },
     {
       "id": "secret-reader",
@@ -495,9 +502,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/secret-reader-v1.0.1/secret-reader.exe",
-      "sha256": "0d0530d41a823bf396e002a94f05495664d9b52a6222f103d6785464ff67fc37",
+      "sha256": "9b88b635b506184a4b732b2999379692f4f7f810cde673c5409fe77f072b20ad",
       "size_kb": 4742,
-      "updated_at": "2026-12-17T07:54:43Z"
+      "updated_at": "2026-12-17T09:12:46Z"
     },
     {
       "id": "wasm-demo",
@@ -534,7 +541,7 @@
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/wasm-demo-v1.0.0/wasm-demo.wasm",
       "sha256": "a1381ec2e5aca6b20d513894a13f4a00663549e51ea7000ce3717ff9ee33313d",
       "size_kb": 119,
-      "updated_at": "2026-12-17T07:35:10Z",
+      "updated_at": "2026-12-17T09:11:55Z",
       "panel_protocol": 1
     }
   ]
