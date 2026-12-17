@@ -94,7 +94,7 @@ impl ToolId {
             ToolId::Unicode => "Unicode / HTML",
             ToolId::Ascii => "ASCII 转换",
             ToolId::Radix => "进制转换",
-            ToolId::QrCode => "二维码生成",
+            ToolId::QrCode => "二维码生成与解码",
             ToolId::Crypto => "对称加密解密",
             ToolId::Jwt => "JWT 解码",
             ToolId::Complement => "原码/反码/补码",
@@ -124,7 +124,7 @@ impl ToolId {
             ToolId::Unicode => "Unicode 转义与 HTML 实体编解码",
             ToolId::Ascii => "字符与 ASCII 码点互转",
             ToolId::Radix => "2-64 进制任意互转",
-            ToolId::QrCode => "离线生成二维码字符画（等宽字体可直接扫码）",
+            ToolId::QrCode => "离线生成二维码字符画，或从图片 Base64 / 拖入图片解码",
             ToolId::Crypto => "AES / DES / 3DES / SM4 / RC4",
             ToolId::Jwt => "离线解析 Header / Payload / 时间声明",
             ToolId::Complement => "二进制原码、反码、补码与十六进制",
@@ -413,6 +413,17 @@ impl DevToolboxApp {
         if q.is_empty() {
             return;
         }
+        let mut parts = q.splitn(2, char::is_whitespace);
+        let first = parts.next().unwrap_or("").to_lowercase();
+        let rest = parts.next().unwrap_or("").trim();
+        if matches!(
+            first.as_str(),
+            "二维码解码" | "解码二维码" | "qrcodedecode" | "qrdecode" | "qrcode解码"
+        ) {
+            self.current = ToolId::QrCode;
+            self.qrcode.open_decode(rest);
+            return;
+        }
         if let Some((tool, rest)) = route_query(q) {
             self.current = tool;
             if !rest.is_empty() {
@@ -511,6 +522,13 @@ impl DevToolboxApp {
     }
 }
 
+fn is_image_path(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
 impl WasmPanelApp for DevToolboxApp {
     fn on_enter(&mut self, query: &str, dark_mode: bool, host: &mut WasmPanelHost) {
         self.dark = dark_mode;
@@ -550,6 +568,13 @@ impl WasmPanelApp for DevToolboxApp {
 
     fn on_tick(&mut self, host: &mut WasmPanelHost) -> bool {
         self.tool_mut().on_tick(host)
+    }
+
+    fn on_drop_files(&mut self, paths: &[String], host: &mut WasmPanelHost) {
+        if self.current != ToolId::QrCode && paths.iter().any(|p| is_image_path(p)) {
+            self.current = ToolId::QrCode;
+        }
+        self.tool_mut().on_drop_files(paths, host);
     }
 
     fn view(&self) -> PanelView {

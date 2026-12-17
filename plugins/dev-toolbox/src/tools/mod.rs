@@ -23,6 +23,7 @@ pub trait Tool {
     fn on_tick(&mut self, _host: &mut WasmPanelHost) -> bool {
         false
     }
+    fn on_drop_files(&mut self, _paths: &[String], _host: &mut WasmPanelHost) {}
     fn set_main_input(&mut self, _text: &str) -> bool {
         false
     }

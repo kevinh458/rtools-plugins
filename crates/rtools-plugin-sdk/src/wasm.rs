@@ -207,6 +207,7 @@ pub fn host_exec(program: &str, args: &[&str], detached: bool) -> Result<ExecRes
 #[link(wasm_import_module = "rtools")]
 unsafe extern "C" {
     fn fs_read_text(path_ptr: u32, path_len: u32) -> u64;
+    fn fs_read_base64(path_ptr: u32, path_len: u32) -> u64;
     fn fs_write_elevated(req_ptr: u32, req_len: u32) -> u64;
 }
 
@@ -253,6 +254,28 @@ pub fn host_fs_read_text(path: &str) -> Result<String, String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         std::fs::read_to_string(path).map_err(|e| e.to_string())
+    }
+}
+
+/// Reads an arbitrary file and returns its Base64-encoded bytes via the RTools host.
+/// Requires `"permissions": ["fs"]` in `plugin.json` and `features = ["wasm-fs"]`.
+/// Host-side size limits apply.
+#[cfg(feature = "wasm-fs")]
+pub fn host_fs_read_base64(path: &str) -> Result<String, String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let pb = path.as_bytes();
+        let packed = unsafe { fs_read_base64(pb.as_ptr() as u32, pb.len() as u32) };
+        match take_packed_json::<FsReadResp>(packed) {
+            Some(r) if r.ok => Ok(r.content),
+            Some(r) => Err(r.error),
+            None => Err("宿主读取文件失败".into()),
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = path;
+        Err("host_fs_read_base64 仅在 wasm32 目标下可用".into())
     }
 }
 

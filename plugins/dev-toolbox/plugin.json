@@ -1,15 +1,17 @@
 {
   "id": "dev-toolbox",
   "name": "DevBox 开发工具箱",
-  "version": "1.0.1",
-  "description": "离线开发常用工具箱：二维码生成、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
+  "version": "1.0.2",
+  "description": "离线开发常用工具箱：二维码生成与解码、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
   "author": "kevinh458",
   "badge": "开发工具",
   "icon": "https://raw.githubusercontent.com/kevinh458/rtools-plugins/main/plugins/dev-toolbox/logo.png",
   "mode": "panel",
-  "min_rtools": ">=0.2.3",
+  "min_rtools": ">=0.2.7",
   "panel_protocol": 1,
-  "permissions": [],
+  "permissions": [
+    "fs"
+  ],
   "matchers": [],
   "keywords": [
     "devbox",
@@ -49,12 +51,14 @@
     "qr",
     "雪花",
     "雪花id",
-    "snowflake"
+    "snowflake",
+    "二维码解码",
+    "qrdecode"
   ],
   "features": [
     {
       "code": "dev_toolbox",
-      "explain": "DevBox 离线开发工具箱：二维码/雪花ID/编码/哈希/加密/时间/文本/JSON/换算等 25 个常用工具",
+      "explain": "DevBox 离线开发工具箱：二维码生成与解码/雪花ID/编码/哈希/加密/时间/文本/JSON/换算等 25 个常用工具",
       "cmds": [
         "devbox",
         "toolbox",
@@ -84,7 +88,10 @@
         "单位换算",
         "子网",
         "crontab",
-        "sql"
+        "sql",
+        "二维码解码",
+        "qrcode解码",
+        "qrdecode"
       ]
     }
   ],
