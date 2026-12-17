@@ -1,0 +1,109 @@
+{
+  "id": "secret-reader",
+  "name": "摸鱼阅读",
+  "version": "1.0.0",
+  "description": "高隐蔽性上班摸鱼本地电子书阅读器：支持 TXT/EPUB/MOBI、真透明伪装悬浮窗、5 种鼠标快速隐藏、全局老板键与翻页热键、自动翻页、章节跳转与全文搜索跳转",
+  "author": "kevinh458",
+  "badge": "效率摸鱼",
+  "icon": "",
+  "mode": "window",
+  "min_rtools": "",
+  "keywords": [
+    "摸鱼阅读",
+    "moyu",
+    "reader",
+    "secret-reader",
+    "小说",
+    "看书",
+    "阅读",
+    "电子书",
+    "txt",
+    "epub",
+    "mobi",
+    "摸鱼",
+    "thief"
+  ],
+  "matchers": [
+    "ebook_file"
+  ],
+  "features": [
+    {
+      "code": "secret_reader",
+      "explain": "打开摸鱼阅读书架",
+      "cmds": [
+        "摸鱼阅读",
+        "moyu",
+        "reader",
+        "小说",
+        "看书",
+        "电子书"
+      ]
+    },
+    {
+      "code": "secret-reader-prev-page",
+      "explain": "阅读器翻页-上一页",
+      "cmds": [
+        "secret-reader-prev-page",
+        "摸鱼上一页"
+      ]
+    },
+    {
+      "code": "secret-reader-next-page",
+      "explain": "阅读器翻页-下一页",
+      "cmds": [
+        "secret-reader-next-page",
+        "摸鱼下一页"
+      ]
+    },
+    {
+      "code": "secret-reader-prev-chapter",
+      "explain": "切换章节-上一章",
+      "cmds": [
+        "secret-reader-prev-chapter",
+        "摸鱼上一章"
+      ]
+    },
+    {
+      "code": "secret-reader-next-chapter",
+      "explain": "切换章节-下一章",
+      "cmds": [
+        "secret-reader-next-chapter",
+        "摸鱼下一章"
+      ]
+    },
+    {
+      "code": "toggle-show-fish-book",
+      "explain": "隐藏或显示阅读器",
+      "cmds": [
+        "toggle-show-fish-book",
+        "摸鱼老板键",
+        "隐藏阅读器"
+      ]
+    },
+    {
+      "code": "toggle-auto-page",
+      "explain": "开始或停止自动翻页",
+      "cmds": [
+        "toggle-auto-page",
+        "摸鱼自动翻页"
+      ]
+    },
+    {
+      "code": "toggle-window-move",
+      "explain": "切换窗口移动开关",
+      "cmds": [
+        "toggle-window-move",
+        "切换阅读器移动"
+      ]
+    },
+    {
+      "code": "close-fish-book",
+      "explain": "关闭阅读器",
+      "cmds": [
+        "close-fish-book",
+        "关闭阅读器"
+      ]
+    }
+  ],
+  "entry": "secret-reader.exe"
+}

@@ -24,7 +24,10 @@ pub struct WindowPluginMeta {
 #[derive(Debug, Default)]
 pub struct PluginHostActions {
     pub hide_window: bool,
+    pub hide_main_window: bool,
+    pub show_main_window: bool,
     pub close_plugin: bool,
+    pub quit_app: bool,
     pub toast: Option<String>,
     pub toggle_theme: bool,
     pub set_sub_query: Option<String>,
@@ -55,8 +58,24 @@ impl PluginCtx {
         self.actions.hide_window = true;
     }
 
+    /// Hides the main plugin window without exiting the process (used when background stealth
+    /// windows stay alive).
+    pub fn hide_main_window(&mut self) {
+        self.actions.hide_main_window = true;
+    }
+
+    /// Shows and focuses the main plugin window again after it was hidden.
+    pub fn show_main_window(&mut self) {
+        self.actions.show_main_window = true;
+    }
+
     pub fn close_plugin(&mut self) {
         self.actions.close_plugin = true;
+    }
+
+    /// Forces the plugin process to exit cleanly regardless of `on_close_requested`.
+    pub fn quit_app(&mut self) {
+        self.actions.quit_app = true;
     }
 
     pub fn toggle_theme(&mut self) {
@@ -71,11 +90,39 @@ impl PluginCtx {
 pub trait WindowPlugin {
     fn meta(&self) -> WindowPluginMeta;
     fn on_enter(&mut self, _initial_query: &str, _ctx: &mut PluginCtx) {}
+    /// Called on initial launch with both `payload` and optional matched `feature_code`
+    /// (`RTOOLS_FEATURE_CODE`). Defaults to calling `on_enter(payload, ctx)`.
+    fn on_enter_feature(&mut self, payload: &str, _feature_code: &str, ctx: &mut PluginCtx) {
+        self.on_enter(payload, ctx);
+    }
+    /// Called when a second launch activates the single-instance plugin.
+    /// Return `true` to show & focus the main window, or `false` to handle the command silently
+    /// in the background (e.g., boss key or remote page turn).
+    fn on_reactivate(&mut self, payload: &str, feature_code: &str, ctx: &mut PluginCtx) -> bool {
+        if !payload.is_empty() || !feature_code.is_empty() {
+            self.on_enter_feature(payload, feature_code, ctx);
+        }
+        true
+    }
+    /// Called when the user presses Escape or clicks the main window close button.
+    /// Return `true` to quit the process (default), or `false` to hide the main window while
+    /// keeping background stealth windows running.
+    fn on_close_requested(&mut self, _ctx: &mut PluginCtx) -> bool {
+        true
+    }
     fn on_exit(&mut self) {}
     fn on_query_change(&mut self, _query: &str, _ctx: &mut PluginCtx) {}
     fn poll(&mut self, _ctx: &mut PluginCtx) {}
     fn pre_input_keys(&mut self, _ui: &mut Ui<'_>, _ctx: &mut PluginCtx) {}
     fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx);
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct HandoffEnvelope {
+    #[serde(default)]
+    payload: String,
+    #[serde(default)]
+    feature_code: String,
 }
 
 struct HostApp<P: WindowPlugin> {
@@ -84,6 +131,7 @@ struct HostApp<P: WindowPlugin> {
     instance: Option<SingleInstance>,
     handoff_file: PathBuf,
     initial_payload: Option<String>,
+    initial_feature_code: String,
     sub_query: String,
     pinned: bool,
     appearance: Appearance,
@@ -91,6 +139,9 @@ struct HostApp<P: WindowPlugin> {
     hwnd: Option<isize>,
     want_focus: bool,
     want_close: bool,
+    want_quit: bool,
+    want_hide_main: bool,
+    want_show_main: bool,
     input_press_origin: Option<(f32, f32)>,
     toast: Option<(String, Instant)>,
     desktop_wired: bool,
@@ -114,6 +165,17 @@ impl<P: WindowPlugin> HostApp<P> {
                 _ => Appearance::Light,
             };
         }
+        if ctx.actions.hide_main_window {
+            self.want_hide_main = true;
+            self.want_show_main = false;
+        }
+        if ctx.actions.show_main_window {
+            self.want_show_main = true;
+            self.want_hide_main = false;
+        }
+        if ctx.actions.quit_app {
+            self.want_quit = true;
+        }
         if ctx.actions.close_plugin || ctx.actions.hide_window {
             self.want_close = true;
         }
@@ -128,14 +190,15 @@ impl<P: WindowPlugin + 'static> App for HostApp<P> {
                 inst.wake_with(app.waker());
             }
             if let Some(payload) = self.initial_payload.take() {
+                let fc = std::mem::take(&mut self.initial_feature_code);
                 self.sub_query = payload.clone();
                 let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(app.waker()), self.is_dark());
-                self.plugin.on_enter(&payload, &mut ctx);
+                self.plugin.on_enter_feature(&payload, &fc, &mut ctx);
                 self.apply_actions(ctx);
             }
         }
 
-        // Single-instance second launch handoff: bring existing plugin window to front and load new payload!
+        // Single-instance second launch handoff: deliver payload + feature_code!
         let mut reactivated = false;
         if let Some(ref inst) = self.instance {
             for _ in inst.activations() {
@@ -143,16 +206,55 @@ impl<P: WindowPlugin + 'static> App for HostApp<P> {
             }
         }
         if reactivated {
-            let new_payload = std::fs::read_to_string(&self.handoff_file)
+            let env_data = std::fs::read_to_string(&self.handoff_file)
                 .ok()
+                .and_then(|raw| {
+                    serde_json::from_str::<HandoffEnvelope>(&raw)
+                        .ok()
+                        .or_else(|| {
+                            Some(HandoffEnvelope {
+                                payload: raw,
+                                feature_code: String::new(),
+                            })
+                        })
+                })
                 .unwrap_or_default();
             let _ = std::fs::remove_file(&self.handoff_file);
-            if !new_payload.is_empty() {
-                self.sub_query = new_payload.clone();
-                let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(app.waker()), self.is_dark());
-                self.plugin.on_enter(&new_payload, &mut ctx);
-                self.apply_actions(ctx);
+            if !env_data.payload.is_empty() {
+                self.sub_query = env_data.payload.clone();
             }
+            let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(app.waker()), self.is_dark());
+            let should_show =
+                self.plugin
+                    .on_reactivate(&env_data.payload, &env_data.feature_code, &mut ctx);
+            self.apply_actions(ctx);
+            if should_show && !self.want_hide_main && !self.want_quit {
+                self.want_show_main = true;
+            }
+        }
+
+        let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(app.waker()), self.is_dark());
+        self.plugin.poll(&mut ctx);
+        self.apply_actions(ctx);
+
+        if self.want_close && !self.want_quit {
+            self.want_close = false;
+            let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(app.waker()), self.is_dark());
+            let allow_quit = self.plugin.on_close_requested(&mut ctx);
+            self.apply_actions(ctx);
+            if allow_quit {
+                self.want_quit = true;
+            } else {
+                self.want_hide_main = true;
+            }
+        }
+
+        if self.want_hide_main {
+            self.want_hide_main = false;
+            app.hide_window(Window::MAIN);
+        }
+        if self.want_show_main {
+            self.want_show_main = false;
             app.show_window(Window::MAIN);
             if let Some(hwnd) = self.hwnd {
                 win_util::force_focus_hwnd(hwnd, self.pinned);
@@ -160,11 +262,7 @@ impl<P: WindowPlugin + 'static> App for HostApp<P> {
             self.want_focus = true;
         }
 
-        let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(app.waker()), self.is_dark());
-        self.plugin.poll(&mut ctx);
-        self.apply_actions(ctx);
-
-        if self.want_close {
+        if self.want_quit {
             self.plugin.on_exit();
             app.quit();
         }
@@ -206,7 +304,25 @@ impl<P: WindowPlugin + 'static> App for HostApp<P> {
             self.want_close = true;
         }
 
-        if self.want_close {
+        if self.want_close && !self.want_quit {
+            self.want_close = false;
+            let mut ctx = PluginCtx::for_plugin(self.meta.id, waker.clone(), dark);
+            let allow_quit = self.plugin.on_close_requested(&mut ctx);
+            self.apply_actions(ctx);
+            if allow_quit {
+                self.want_quit = true;
+            } else {
+                self.want_hide_main = true;
+            }
+        }
+
+        if self.want_hide_main {
+            self.want_hide_main = false;
+            ui.hide_window();
+            return;
+        }
+
+        if self.want_quit {
             self.plugin.on_exit();
             ui.close_window();
             return;
@@ -332,7 +448,22 @@ impl<P: WindowPlugin + 'static> App for HostApp<P> {
                 }
             });
 
-        if self.want_close {
+        if self.want_close && !self.want_quit {
+            self.want_close = false;
+            let mut ctx = PluginCtx::for_plugin(self.meta.id, Some(ui.waker()), dark);
+            let allow_quit = self.plugin.on_close_requested(&mut ctx);
+            self.apply_actions(ctx);
+            if allow_quit {
+                self.want_quit = true;
+            } else {
+                self.want_hide_main = true;
+            }
+        }
+
+        if self.want_hide_main {
+            self.want_hide_main = false;
+            ui.hide_window();
+        } else if self.want_quit {
             self.plugin.on_exit();
             ui.close_window();
         }
@@ -342,7 +473,7 @@ impl<P: WindowPlugin + 'static> App for HostApp<P> {
 pub fn run_window_plugin<P: WindowPlugin + 'static>(plugin: P) -> Result<(), cpui::Error> {
     let meta = plugin.meta();
 
-    // Read & cleanup one-shot launch payload passed by RTools host
+    // Read & cleanup one-shot launch payload & feature_code passed by RTools host
     let initial_payload = std::env::var("RTOOLS_PAYLOAD_FILE")
         .ok()
         .and_then(|p| {
@@ -351,10 +482,17 @@ pub fn run_window_plugin<P: WindowPlugin + 'static>(plugin: P) -> Result<(), cpu
             text
         })
         .unwrap_or_default();
+    let initial_feature_code = std::env::var("RTOOLS_FEATURE_CODE").unwrap_or_default();
 
-    let handoff_file = plugin_local_data_dir(meta.id).join("ipc_handoff.txt");
-    if !initial_payload.is_empty() {
-        let _ = std::fs::write(&handoff_file, &initial_payload);
+    let handoff_file = plugin_local_data_dir(meta.id).join("ipc_handoff.json");
+    if !initial_payload.is_empty() || !initial_feature_code.is_empty() {
+        let env = HandoffEnvelope {
+            payload: initial_payload.clone(),
+            feature_code: initial_feature_code.clone(),
+        };
+        if let Ok(json) = serde_json::to_string(&env) {
+            let _ = std::fs::write(&handoff_file, json);
+        }
     }
 
     let instance_id = format!("io.rtools.plugin.{}", meta.id);
@@ -395,6 +533,7 @@ pub fn run_window_plugin<P: WindowPlugin + 'static>(plugin: P) -> Result<(), cpu
         instance,
         handoff_file,
         initial_payload: Some(initial_payload),
+        initial_feature_code,
         sub_query: String::new(),
         pinned: false,
         appearance,
@@ -402,6 +541,9 @@ pub fn run_window_plugin<P: WindowPlugin + 'static>(plugin: P) -> Result<(), cpu
         hwnd: None,
         want_focus: true,
         want_close: false,
+        want_quit: false,
+        want_hide_main: false,
+        want_show_main: false,
         input_press_origin: None,
         toast: None,
         desktop_wired: false,
