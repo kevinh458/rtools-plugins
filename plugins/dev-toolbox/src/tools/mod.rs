@@ -8,6 +8,7 @@ pub mod diff_tool;
 pub mod hash_tool;
 pub mod json_tool;
 pub mod jwt_tool;
+pub mod qr_tool;
 pub mod random_tool;
 pub mod regex_tool;
 pub mod text_tool;

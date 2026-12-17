@@ -1,6 +1,6 @@
 [package]
 name = "dev-toolbox"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 
 [lib]
@@ -24,6 +24,7 @@ cipher = { version = "0.4", features = ["alloc", "block-padding"] }
 des = "0.8"
 sm4 = "0.5"
 pinyin = { version = "0.10", default-features = false, features = ["plain", "with_tone", "with_tone_num", "with_tone_num_end"] }
+qrcode = { version = "0.14", default-features = false }
 
 [profile.release]
 opt-level = "z"
