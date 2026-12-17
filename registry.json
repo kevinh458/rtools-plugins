@@ -38,8 +38,8 @@
     {
       "id": "dev-toolbox",
       "name": "DevBox 开发工具箱",
-      "version": "1.0.0",
-      "description": "离线开发常用工具箱：哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
+      "version": "1.0.1",
+      "description": "离线开发常用工具箱：二维码生成、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
       "author": "kevinh458",
       "badge": "开发工具",
       "icon": "https://raw.githubusercontent.com/kevinh458/rtools-plugins/main/plugins/dev-toolbox/logo.png",
@@ -78,18 +78,30 @@
         "subnet",
         "crontab",
         "sql",
-        "补码"
+        "补码",
+        "二维码",
+        "qrcode",
+        "qr",
+        "雪花",
+        "雪花id",
+        "snowflake"
       ],
       "matchers": [],
       "features": [
         {
           "code": "dev_toolbox",
-          "explain": "DevBox 离线开发工具箱：编码/哈希/加密/时间/文本/JSON/换算等 20+ 常用工具",
+          "explain": "DevBox 离线开发工具箱：二维码/雪花ID/编码/哈希/加密/时间/文本/JSON/换算等 25 个常用工具",
           "cmds": [
             "devbox",
             "toolbox",
             "工具箱",
             "开发工具",
+            "二维码",
+            "qrcode",
+            "qr",
+            "雪花",
+            "雪花id",
+            "snowflake",
             "哈希",
             "md5",
             "sha256",
@@ -112,10 +124,10 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/dev-toolbox-v1.0.0/dev-toolbox.wasm",
-      "sha256": "ac97ca1cb62c8fcd0929e3e13caeeb2f827b3c4caeae99fe06b444a65e555b9a",
-      "size_kb": 1462,
-      "updated_at": "2026-12-17T08:38:44Z",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/dev-toolbox-v1.0.1/dev-toolbox.wasm",
+      "sha256": "1f44f4e0348f03cfddea8fa8813c60628544747f937932ea98d7338a4c097bb2",
+      "size_kb": 1493,
+      "updated_at": "2026-12-17T08:44:12Z",
       "panel_protocol": 1
     },
     {
