@@ -150,6 +150,7 @@ jobs:
           $desc = [string]$manifest.description
           $author = [string]$manifest.author
           $badge = if ($null -ne $manifest.badge) { [string]$manifest.badge } else { "" }
+          $icon = if ($null -ne $manifest.icon) { [string]$manifest.icon } else { "" }
           $mode = if ($null -ne $manifest.mode) { [string]$manifest.mode } else { "" }
           $entry = [string]$manifest.entry
 
@@ -215,6 +216,7 @@ jobs:
             description  = $desc
             author       = $author
             badge        = $badge
+            icon         = $icon
             mode         = $mode
             keywords     = $keywordsList
             matchers     = $matchersList
