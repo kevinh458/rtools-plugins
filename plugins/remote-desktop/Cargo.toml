@@ -1,11 +1,10 @@
 [package]
 name = "remote-desktop"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 
 [dependencies]
-cpui = "0.3.0"
-rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk" }
+rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk", default-features = false, features = ["panel"] }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]

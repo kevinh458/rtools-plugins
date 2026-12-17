@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use cpui::{Color, Ui};
 use rtools_plugin_sdk::db::PluginDb;
-use rtools_plugin_sdk::host::{PluginCtx, WindowPlugin, WindowPluginMeta, run_window_plugin};
+use rtools_plugin_sdk::panel::{
+    BadgeVariant, ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView, col, row,
+    run_panel_plugin, sep, spacer, vsep,
+};
 use rtools_plugin_sdk::win_util;
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -47,6 +49,8 @@ struct HostsPlugin {
     selected: Option<usize>,
     system_hosts_cache: String,
     new_profile_name: String,
+    new_name_rev: u64,
+    content_rev: u64,
     adding: bool,
     applying: bool,
     status_msg: String,
@@ -65,6 +69,8 @@ impl HostsPlugin {
             selected: None,
             system_hosts_cache,
             new_profile_name: String::new(),
+            new_name_rev: 1,
+            content_rev: 1,
             adding: false,
             applying: false,
             status_msg: format!("系统 Hosts: {SYSTEM_HOSTS_PATH}"),
@@ -82,7 +88,7 @@ impl HostsPlugin {
         self.system_hosts_cache = read_system_hosts();
     }
 
-    fn apply_to_system(&mut self, ctx: &mut PluginCtx) {
+    fn apply_to_system(&mut self, host: &PanelHost) {
         if self.applying {
             return;
         }
@@ -114,231 +120,501 @@ impl HostsPlugin {
         self.applying = true;
         self.status_msg = "正在写入系统 Hosts 并刷新 DNS…".to_string();
         let tx = self.apply_tx.clone();
-        let waker = ctx.waker.clone();
+        let waker = host.waker();
         std::thread::spawn(move || {
             let res = win_util::write_file_elevated(SYSTEM_HOSTS_PATH, &merged).map(|()| {
                 let _ = win_util::flush_dns();
                 (active_count, read_system_hosts())
             });
             let _ = tx.send(res);
-            if let Some(w) = waker {
-                w.wake();
-            }
+            waker.wake();
         });
     }
 }
 
-impl WindowPlugin for HostsPlugin {
-    fn meta(&self) -> WindowPluginMeta {
-        WindowPluginMeta {
-            id: "hosts-switcher",
-            name: "Hosts 切换",
-            uses_sub_input: false,
-            sub_input_placeholder: "",
-            default_size: (860, 580),
-            min_size: (640, 420),
-        }
-    }
-
-    fn on_enter(&mut self, _initial_query: &str, _ctx: &mut PluginCtx) {
+impl PanelApp for HostsPlugin {
+    fn on_enter(&mut self, _query: &str, _dark_mode: bool, _host: &PanelHost) {
         self.reload_system_hosts();
     }
 
-    fn poll(&mut self, ctx: &mut PluginCtx) {
+    fn poll(&mut self, host: &PanelHost) -> bool {
+        let mut changed = false;
         while let Ok(res) = self.apply_rx.try_recv() {
             self.applying = false;
+            changed = true;
             match res {
                 Ok((active_count, latest_sys)) => {
                     self.system_hosts_cache = latest_sys;
                     self.status_msg =
                         format!("✓ 已应用 {active_count} 个启用的 Hosts 方案并刷新 DNS");
-                    ctx.toast(self.status_msg.clone());
+                    host.toast(self.status_msg.clone());
                 }
                 Err(e) => {
                     self.status_msg = format!("✗ 应用失败: {e}");
-                    ctx.toast(self.status_msg.clone());
+                    host.toast(self.status_msg.clone());
                 }
             }
         }
+        changed
     }
 
-    fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
-        ui.row()
-            .w_fill()
-            .px(14)
-            .py(8)
-            .gap(8)
-            .items_center()
-            .bg_surface()
-            .children(|ui| {
-                ui.text("Hosts 方案管理").font_semibold();
-                ui.spacer();
-                if ui.button("刷新 DNS").outline().small().clicked() {
-                    match win_util::flush_dns() {
-                        Ok(msg) => ctx.toast(msg),
-                        Err(e) => ctx.toast(e),
-                    }
+    fn on_input_change(&mut self, id: &str, value: &str, _host: &PanelHost) -> bool {
+        match id {
+            "new_profile_name" => {
+                self.new_profile_name = value.to_string();
+                false
+            }
+            "profile_content" => {
+                if let Some(idx) = self.selected
+                    && idx < self.store.profiles.len()
+                {
+                    self.store.profiles[idx].content = value.to_string();
                 }
-                if ui.button("重新读取系统 Hosts").outline().small().clicked() {
-                    self.reload_system_hosts();
-                    ctx.toast("已刷新系统 Hosts");
-                }
-                if ui.button("✓ 应用到系统 Hosts").primary().small().clicked() {
-                    self.apply_to_system(ctx);
-                }
-            });
+                false
+            }
+            _ => false,
+        }
+    }
 
-        ui.separator();
-
-        ui.row().fill().children(|ui| {
-            ui.column()
-                .w(210)
-                .h_fill()
-                .p(10)
-                .gap(6)
-                .bg_surface()
-                .children(|ui| {
-                    let sys_btn = ui.button("📄 系统 Hosts (只读)").w_fill().small();
-                    let sys_clicked = if self.selected.is_none() {
-                        sys_btn.primary().clicked()
-                    } else {
-                        sys_btn.outline().clicked()
-                    };
-                    if sys_clicked {
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+        match id {
+            "flush_dns" => match win_util::flush_dns() {
+                Ok(msg) => host.toast(msg),
+                Err(e) => host.toast(e),
+            },
+            "reload_sys" => {
+                self.reload_system_hosts();
+                host.toast("已刷新系统 Hosts");
+            }
+            "apply_sys" => {
+                self.apply_to_system(host);
+            }
+            "select_sys" => {
+                self.selected = None;
+                self.reload_system_hosts();
+            }
+            "select_profile" => {
+                if let Some(idx) = value.and_then(|v| v.parse::<usize>().ok())
+                    && idx < self.store.profiles.len()
+                {
+                    self.selected = Some(idx);
+                    self.content_rev += 1;
+                }
+            }
+            "toggle_profile" => {
+                if let Some(raw) = value
+                    && let Some((idx_s, state_s)) = raw.split_once(':')
+                    && let Ok(idx) = idx_s.parse::<usize>()
+                    && idx < self.store.profiles.len()
+                {
+                    self.store.profiles[idx].enabled = state_s == "1";
+                    self.apply_to_system(host);
+                }
+            }
+            "delete_profile" => {
+                if let Some(idx) = value.and_then(|v| v.parse::<usize>().ok())
+                    && idx < self.store.profiles.len()
+                {
+                    let removed = self.store.profiles.remove(idx);
+                    if self.selected == Some(idx) {
                         self.selected = None;
-                        self.reload_system_hosts();
+                    } else if let Some(s) = self.selected
+                        && s > idx
+                    {
+                        self.selected = Some(s - 1);
                     }
-
-                    ui.separator();
-
-                    let mut toggled = false;
-                    let mut delete_idx: Option<usize> = None;
-
-                    for i in 0..self.store.profiles.len() {
-                        let name = self.store.profiles[i].name.clone();
-                        let is_sel = self.selected == Some(i);
-                        ui.row().w_fill().gap(4).items_center().children(|ui| {
-                            let prev = self.store.profiles[i].enabled;
-                            ui.checkbox(&mut self.store.profiles[i].enabled, "");
-                            if self.store.profiles[i].enabled != prev {
-                                toggled = true;
-                            }
-
-                            let btn = ui.button(&name).w_fill().small();
-                            let clicked = if is_sel {
-                                btn.primary().clicked()
-                            } else {
-                                btn.ghost().clicked()
-                            };
-                            if clicked {
-                                self.selected = Some(i);
-                            }
-
-                            if ui.button("×").ghost().small().clicked() {
-                                delete_idx = Some(i);
-                            }
-                        });
-                    }
-
-                    if toggled {
-                        self.apply_to_system(ctx);
-                    }
-                    if let Some(idx) = delete_idx {
-                        let removed = self.store.profiles.remove(idx);
-                        if self.selected == Some(idx) {
-                            self.selected = None;
-                        } else if let Some(s) = self.selected
-                            && s > idx
-                        {
-                            self.selected = Some(s - 1);
-                        }
-                        self.save_profiles();
-                        ctx.toast(format!("已删除方案 {}", removed.name));
-                    }
-
-                    ui.spacer();
-
-                    if self.adding {
-                        ui.text_input(&mut self.new_profile_name)
-                            .placeholder("新方案名称")
-                            .small()
-                            .w_fill();
-                        ui.row().w_fill().gap(4).children(|ui| {
-                            if ui.button("添加").primary().small().w_fill().clicked() {
-                                let name = self.new_profile_name.trim().to_string();
-                                if !name.is_empty() {
-                                    self.store.profiles.push(HostsProfile {
-                                        name,
-                                        enabled: false,
-                                        content: "# 127.0.0.1 example.local\n".to_string(),
-                                    });
-                                    self.selected = Some(self.store.profiles.len() - 1);
-                                    self.new_profile_name.clear();
-                                    self.adding = false;
-                                    self.save_profiles();
-                                }
-                            }
-                            if ui.button("取消").ghost().small().clicked() {
-                                self.adding = false;
-                            }
-                        });
-                    } else if ui.button("+ 新建方案").outline().small().w_fill().clicked() {
-                        self.adding = true;
-                    }
-                });
-
-            ui.vertical_separator();
-
-            ui.column().fill().p(10).gap(8).children(|ui| match self.selected {
-                None => {
-                    ui.text(format_args!("当前系统文件: {SYSTEM_HOSTS_PATH}"))
-                        .text_sm()
-                        .muted();
-                    ui.textarea(&mut self.system_hosts_cache)
-                        .mono()
-                        .read_only()
-                        .w_fill()
-                        .h_fill();
+                    self.content_rev += 1;
+                    self.save_profiles();
+                    host.toast(format!("已删除方案 {}", removed.name));
                 }
-                Some(idx) if idx < self.store.profiles.len() => {
-                    let pname = self.store.profiles[idx].name.clone();
-                    let enabled = self.store.profiles[idx].enabled;
-                    ui.row().w_fill().items_center().gap(8).children(|ui| {
-                        ui.text(format_args!("编辑方案: {pname}")).font_semibold();
-                        if enabled {
-                            ui.badge("已启用").success();
-                        } else {
-                            ui.badge("未启用");
-                        }
-                        ui.spacer();
-                        if ui.button("保存草稿").outline().small().clicked() {
-                            self.save_profiles();
-                            ctx.toast("方案已保存（点击右上角「应用到系统 Hosts」生效）");
-                        }
+            }
+            "start_add" => {
+                self.adding = true;
+                self.new_profile_name.clear();
+                self.new_name_rev += 1;
+            }
+            "cancel_add" => {
+                self.adding = false;
+            }
+            "confirm_add" => {
+                let name = self.new_profile_name.trim().to_string();
+                if !name.is_empty() {
+                    self.store.profiles.push(HostsProfile {
+                        name,
+                        enabled: false,
+                        content: "# 127.0.0.1 example.local\n".to_string(),
                     });
-                    ui.textarea(&mut self.store.profiles[idx].content)
-                        .mono()
-                        .placeholder("每行一条，例如: 127.0.0.1 api.local")
-                        .w_fill()
-                        .h_fill();
+                    self.selected = Some(self.store.profiles.len() - 1);
+                    self.content_rev += 1;
+                    self.new_profile_name.clear();
+                    self.new_name_rev += 1;
+                    self.adding = false;
+                    self.save_profiles();
                 }
-                _ => {
-                    self.selected = None;
-                }
-            });
-        });
+            }
+            "save_draft" => {
+                self.save_profiles();
+                host.toast("方案已保存（点击右上角「应用到系统 Hosts」生效）");
+            }
+            _ => {}
+        }
+    }
 
-        ui.separator();
-        ui.row().w_fill().px(14).py(6).bg_surface().children(|ui| {
-            let color = if self.status_msg.starts_with('✓') {
-                Color::hex(0x16a34a)
-            } else if self.status_msg.starts_with('✗') {
-                Color::hex(0xdc2626)
-            } else {
-                ui.theme().muted_foreground
-            };
-            ui.text(&self.status_msg).text_sm().text_color(color);
-        });
+    fn view(&self) -> PanelView {
+        // Top toolbar
+        let toolbar = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(14.0)
+                .py(8.0)
+                .gap(8.0)
+                .items_center()
+                .bg("surface"),
+            vec![
+                PanelNode::Text {
+                    text: "Hosts 方案管理".into(),
+                    sm: false,
+                    semibold: true,
+                    medium: false,
+                    muted: false,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                spacer(),
+                PanelNode::Button {
+                    id: "flush_dns".into(),
+                    label: "刷新 DNS".into(),
+                    value: None,
+                    variant: ButtonVariant::Outline,
+                    small: true,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                },
+                PanelNode::Button {
+                    id: "reload_sys".into(),
+                    label: "重新读取系统 Hosts".into(),
+                    value: None,
+                    variant: ButtonVariant::Outline,
+                    small: true,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                },
+                PanelNode::Button {
+                    id: "apply_sys".into(),
+                    label: if self.applying {
+                        "正在应用…".into()
+                    } else {
+                        "✓ 应用到系统 Hosts".into()
+                    },
+                    value: None,
+                    variant: ButtonVariant::Primary,
+                    small: true,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: self.applying,
+                },
+            ],
+        );
+
+        // Left sidebar
+        let mut sidebar_children = vec![
+            PanelNode::Button {
+                id: "select_sys".into(),
+                label: "📄 系统 Hosts (只读)".into(),
+                value: None,
+                variant: if self.selected.is_none() {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Outline
+                },
+                small: true,
+                w: None,
+                h: None,
+                w_fill: true,
+                bg: None,
+                hover_bg: None,
+                text_color: None,
+                disabled: false,
+            },
+            sep(),
+        ];
+
+        for (i, p) in self.store.profiles.iter().enumerate() {
+            let is_sel = self.selected == Some(i);
+            sidebar_children.push(row(
+                NodeStyle::default().w_fill().gap(4.0).items_center(),
+                vec![
+                    PanelNode::Checkbox {
+                        id: "toggle_profile".into(),
+                        checked: p.enabled,
+                        label: String::new(),
+                        value: Some(i.to_string()),
+                    },
+                    PanelNode::Button {
+                        id: "select_profile".into(),
+                        label: p.name.clone(),
+                        value: Some(i.to_string()),
+                        variant: if is_sel {
+                            ButtonVariant::Primary
+                        } else {
+                            ButtonVariant::Ghost
+                        },
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: true,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
+                    },
+                    PanelNode::Button {
+                        id: "delete_profile".into(),
+                        label: "×".into(),
+                        value: Some(i.to_string()),
+                        variant: ButtonVariant::Ghost,
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: false,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
+                    },
+                ],
+            ));
+        }
+
+        sidebar_children.push(spacer());
+
+        if self.adding {
+            sidebar_children.push(PanelNode::TextInput {
+                id: "new_profile_name".into(),
+                value: self.new_profile_name.clone(),
+                rev: self.new_name_rev,
+                placeholder: "新方案名称".into(),
+                password: false,
+                revealable: false,
+                small: true,
+                w: None,
+                w_fill: true,
+            });
+            sidebar_children.push(row(
+                NodeStyle::default().w_fill().gap(4.0),
+                vec![
+                    PanelNode::Button {
+                        id: "confirm_add".into(),
+                        label: "添加".into(),
+                        value: None,
+                        variant: ButtonVariant::Primary,
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: true,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
+                    },
+                    PanelNode::Button {
+                        id: "cancel_add".into(),
+                        label: "取消".into(),
+                        value: None,
+                        variant: ButtonVariant::Ghost,
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: false,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
+                    },
+                ],
+            ));
+        } else {
+            sidebar_children.push(PanelNode::Button {
+                id: "start_add".into(),
+                label: "+ 新建方案".into(),
+                value: None,
+                variant: ButtonVariant::Outline,
+                small: true,
+                w: None,
+                h: None,
+                w_fill: true,
+                bg: None,
+                hover_bg: None,
+                text_color: None,
+                disabled: false,
+            });
+        }
+
+        let sidebar = col(
+            NodeStyle::default()
+                .w(210.0)
+                .h_fill()
+                .p(10.0)
+                .gap(6.0)
+                .bg("surface"),
+            sidebar_children,
+        );
+
+        // Right editor pane
+        let editor_children = match self.selected {
+            Some(idx) if idx < self.store.profiles.len() => {
+                let p = &self.store.profiles[idx];
+                vec![
+                    row(
+                        NodeStyle::default().w_fill().items_center().gap(8.0),
+                        vec![
+                            PanelNode::Text {
+                                text: format!("编辑方案: {}", p.name),
+                                sm: false,
+                                semibold: true,
+                                medium: false,
+                                muted: false,
+                                mono: false,
+                                truncate: false,
+                                color: None,
+                                align: None,
+                                w: None,
+                                w_fill: false,
+                            },
+                            PanelNode::Badge {
+                                text: if p.enabled {
+                                    "已启用".into()
+                                } else {
+                                    "未启用".into()
+                                },
+                                variant: if p.enabled {
+                                    BadgeVariant::Success
+                                } else {
+                                    BadgeVariant::Default
+                                },
+                                close_action: None,
+                            },
+                            spacer(),
+                            PanelNode::Button {
+                                id: "save_draft".into(),
+                                label: "保存草稿".into(),
+                                value: None,
+                                variant: ButtonVariant::Outline,
+                                small: true,
+                                w: None,
+                                h: None,
+                                w_fill: false,
+                                bg: None,
+                                hover_bg: None,
+                                text_color: None,
+                                disabled: false,
+                            },
+                        ],
+                    ),
+                    PanelNode::TextArea {
+                        id: "profile_content".into(),
+                        value: p.content.clone(),
+                        rev: self.content_rev,
+                        placeholder: "每行一条，例如: 127.0.0.1 api.local".into(),
+                        mono: true,
+                        read_only: false,
+                        w_fill: true,
+                        h_fill: true,
+                    },
+                ]
+            }
+            _ => vec![
+                PanelNode::Text {
+                    text: format!("当前系统文件: {SYSTEM_HOSTS_PATH}"),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                PanelNode::TextArea {
+                    id: "sys_hosts_ro".into(),
+                    value: self.system_hosts_cache.clone(),
+                    rev: 0,
+                    placeholder: String::new(),
+                    mono: true,
+                    read_only: true,
+                    w_fill: true,
+                    h_fill: true,
+                },
+            ],
+        };
+
+        let editor = col(NodeStyle::default().fill().p(10.0).gap(8.0), editor_children);
+
+        // Status footer
+        let status_color = if self.status_msg.starts_with('✓') {
+            Some("success".into())
+        } else if self.status_msg.starts_with('✗') {
+            Some("danger".into())
+        } else {
+            Some("muted_fg".into())
+        };
+        let footer = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(14.0)
+                .py(6.0)
+                .bg("surface"),
+            vec![PanelNode::Text {
+                text: self.status_msg.clone(),
+                sm: true,
+                semibold: false,
+                medium: false,
+                muted: false,
+                mono: false,
+                truncate: false,
+                color: status_color,
+                align: None,
+                w: None,
+                w_fill: false,
+            }],
+        );
+
+        PanelView {
+            uses_sub_input: false,
+            sub_input_placeholder: String::new(),
+            preferred_height: Some(580.0),
+            capture_keys: Vec::new(),
+            root: col(
+                NodeStyle::default().fill(),
+                vec![
+                    toolbar,
+                    sep(),
+                    row(NodeStyle::default().fill(), vec![sidebar, vsep(), editor]),
+                    sep(),
+                    footer,
+                ],
+            ),
+        }
     }
 }
 
@@ -366,6 +642,6 @@ fn strip_managed_block(content: &str) -> String {
     content.to_string()
 }
 
-fn main() -> Result<(), cpui::Error> {
-    run_window_plugin(HostsPlugin::new())
+fn main() {
+    run_panel_plugin(HostsPlugin::new());
 }

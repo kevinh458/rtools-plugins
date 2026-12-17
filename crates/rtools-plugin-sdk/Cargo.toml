@@ -4,9 +4,14 @@ version = "0.2.0"
 edition = "2024"
 license = "MIT"
 
+[features]
+default = ["window"]
+window = ["dep:cpui", "dep:cpui-desktop"]
+panel = []
+
 [dependencies]
-cpui = "0.3.0"
-cpui-desktop = "0.3.0"
+cpui = { version = "0.3.0", optional = true }
+cpui-desktop = { version = "0.3.0", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

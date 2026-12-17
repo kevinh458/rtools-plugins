@@ -1,15 +1,15 @@
 [package]
 name = "pulse-search"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 
 [dependencies]
-cpui = "0.3.0"
-rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk" }
+rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk", default-features = false, features = ["panel"] }
 serde = { version = "1", features = ["derive"] }
 chrono = "0.4"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_System_Pipes",

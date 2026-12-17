@@ -1,10 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use chrono::{DateTime, Local, TimeZone};
-use cpui::{Align, Color, CursorIcon, IconName, Key, Shortcut, Ui, Waker};
 use rtools_plugin_sdk::db::PluginDb;
-use rtools_plugin_sdk::host::{PluginCtx, WindowPlugin, WindowPluginMeta, run_window_plugin};
-use rtools_plugin_sdk::icon_util;
+use rtools_plugin_sdk::panel::{
+    AlignMode, BadgeVariant, ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView,
+    PanelWaker as Waker, clickable_row, col, row, run_panel_plugin, sep, spacer,
+};
 use rtools_plugin_sdk::win_util::{self, CREATE_NO_WINDOW};
 use serde::{Deserialize, Serialize};
 use std::os::windows::ffi::OsStrExt;
@@ -215,7 +216,7 @@ impl PulseSearchPlugin {
         let _ = db.set_item("history", &self.history);
     }
 
-    fn run_hit_action(&mut self, index: usize, action: &str, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
+    fn run_hit_action(&mut self, index: usize, action: &str, host: &PanelHost) {
         let Some(hit) = self.hits.get(index).cloned() else {
             return;
         };
@@ -226,46 +227,46 @@ impl PulseSearchPlugin {
         match action {
             "open" => {
                 if let Err(e) = win_util::shell_open(&hit.path) {
-                    ctx.toast(e);
+                    host.toast(e);
                 } else {
-                    ctx.hide_window();
+                    host.hide_window();
                 }
             }
             "reveal" => {
                 if let Err(e) = win_util::reveal_in_explorer(&hit.path) {
-                    ctx.toast(e);
+                    host.toast(e);
                 } else {
-                    ctx.hide_window();
+                    host.hide_window();
                 }
             }
             "pulse" => {
                 let folder = if hit.is_dir { &hit.path } else { &hit.dir };
                 if let Some(exe) = find_pulse_executable() {
                     let _ = win_util::spawn_detached(&exe, &[folder]);
-                    ctx.hide_window();
+                    host.hide_window();
                 } else {
                     let _ = win_util::reveal_in_explorer(&hit.path);
-                    ctx.hide_window();
+                    host.hide_window();
                 }
             }
             "copy_path" => {
-                ui.copy_text(&hit.path);
-                ctx.toast("已复制完整路径");
+                host.copy_text(&hit.path);
+                host.toast("已复制完整路径");
             }
             "copy_file" => match win_util::copy_file_to_clipboard(&hit.path) {
-                Ok(()) => ctx.toast("已复制文件本体，可直接 Ctrl+V 粘贴"),
-                Err(e) => ctx.toast(format!("复制文件失败: {e}")),
+                Ok(()) => host.toast("已复制文件本体，可直接 Ctrl+V 粘贴"),
+                Err(e) => host.toast(format!("复制文件失败: {e}")),
             },
             "terminal" => {
                 if let Err(e) = win_util::open_terminal_at(&hit.path, hit.is_dir) {
-                    ctx.toast(e);
+                    host.toast(e);
                 } else {
-                    ctx.hide_window();
+                    host.hide_window();
                 }
             }
             "scope" => {
                 self.path_prefix = if hit.is_dir { hit.path } else { hit.dir };
-                self.trigger_search(0, ctx.waker.clone());
+                self.trigger_search(0, Some(host.waker()));
             }
             _ => {}
         }
@@ -278,29 +279,18 @@ impl Default for PulseSearchPlugin {
     }
 }
 
-impl WindowPlugin for PulseSearchPlugin {
-    fn meta(&self) -> WindowPluginMeta {
-        WindowPluginMeta {
-            id: "pulse-search",
-            name: "Pulse 全盘搜索",
-            uses_sub_input: true,
-            sub_input_placeholder: "输入文件名 / 拼音 / ext:pdf / size:>50mb / dm:today ...",
-            default_size: (860, 580),
-            min_size: (660, 420),
-        }
-    }
-
-    fn on_enter(&mut self, initial_query: &str, ctx: &mut PluginCtx) {
-        self.needle = initial_query.trim().to_string();
+impl PanelApp for PulseSearchPlugin {
+    fn on_enter(&mut self, query: &str, _dark_mode: bool, host: &PanelHost) {
+        self.needle = query.trim().to_string();
         self.hits.clear();
         self.total = 0;
         self.selected = 0;
         self.error_msg = None;
         if self.has_active_query() {
-            self.trigger_search(0, ctx.waker.clone());
+            self.trigger_search(0, Some(host.waker()));
         } else {
             let _ = self.cmd_tx.send(WorkerCmd::Probe {
-                waker: ctx.waker.clone(),
+                waker: Some(host.waker()),
             });
         }
     }
@@ -310,28 +300,37 @@ impl WindowPlugin for PulseSearchPlugin {
         let _ = self.cmd_tx.send(WorkerCmd::Disconnect(
             "已断开连接（15秒后 PulseIndex 自动休眠）".to_string(),
         ));
+        // Brief pause so the worker thread cleanly closes the named pipe handle before exit.
+        std::thread::sleep(Duration::from_millis(30));
     }
 
-    fn on_query_change(&mut self, query: &str, ctx: &mut PluginCtx) {
+    fn on_query_change(&mut self, query: &str, host: &PanelHost) {
         if self.needle == query {
             return;
         }
         self.needle = query.to_string();
         if !self.has_active_query() {
-            self.trigger_search(0, ctx.waker.clone());
+            self.trigger_search(0, Some(host.waker()));
         } else {
             self.pending_debounce = Some(Instant::now() + Duration::from_millis(90));
         }
     }
 
-    fn poll(&mut self, ctx: &mut PluginCtx) {
+    fn tick_interval(&self) -> Option<Duration> {
+        self.pending_debounce.map(|_| Duration::from_millis(35))
+    }
+
+    fn poll(&mut self, host: &PanelHost) -> bool {
+        let mut changed = false;
         if let Some(due) = self.pending_debounce
             && Instant::now() >= due
         {
-            self.trigger_search(0, ctx.waker.clone());
+            self.trigger_search(0, Some(host.waker()));
+            changed = true;
         }
 
         while let Ok(evt) = self.evt_rx.try_recv() {
+            changed = true;
             match evt {
                 WorkerEvent::Status(st) => {
                     self.status = st;
@@ -363,414 +362,820 @@ impl WindowPlugin for PulseSearchPlugin {
                 }
             }
         }
+        changed
     }
 
-    fn pre_input_keys(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
-        if ui.take_key(Key::Tab) {
-            self.folders_only = !self.folders_only;
-            if self.has_active_query() {
-                self.trigger_search(0, ctx.waker.clone());
+    fn on_key(&mut self, key: &str, ctrl: bool, _shift: bool, _alt: bool, host: &PanelHost) {
+        match key {
+            "Tab" => {
+                self.folders_only = !self.folders_only;
+                if self.has_active_query() {
+                    self.trigger_search(0, Some(host.waker()));
+                }
             }
-        }
-        if !self.hits.is_empty() {
-            if ui.take_key(Key::Down) {
+            "Down" if !self.hits.is_empty() => {
                 self.selected = (self.selected + 1).min(self.hits.len() - 1);
             }
-            if ui.take_key(Key::Up) {
+            "Up" if !self.hits.is_empty() => {
                 self.selected = self.selected.saturating_sub(1);
             }
-            if ui.take_key(Key::PageDown) {
+            "PageDown" if !self.hits.is_empty() => {
                 self.selected = (self.selected + 8).min(self.hits.len() - 1);
             }
-            if ui.take_key(Key::PageUp) {
+            "PageUp" if !self.hits.is_empty() => {
                 self.selected = self.selected.saturating_sub(8);
             }
-            if ui.shortcut_pressed(Shortcut::command(Key::Enter)) {
-                ui.take_key(Key::Enter);
-                self.run_hit_action(self.selected, "reveal", ui, ctx);
-            } else if ui.take_key(Key::Enter) {
-                self.run_hit_action(self.selected, "open", ui, ctx);
+            "Enter" if !self.hits.is_empty() => {
+                if ctrl {
+                    self.run_hit_action(self.selected, "reveal", host);
+                } else {
+                    self.run_hit_action(self.selected, "open", host);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn on_drop_files(&mut self, paths: &[String], host: &PanelHost) {
+        if let Some(first) = paths.first() {
+            let p = Path::new(first);
+            if p.is_dir() {
+                self.path_prefix = first.clone();
+                self.trigger_search(0, Some(host.waker()));
+            } else if let Some(parent) = p.parent() {
+                self.path_prefix = parent.to_string_lossy().into_owned();
+                self.trigger_search(0, Some(host.waker()));
             }
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
-        if self.pending_debounce.is_some() {
-            ui.request_repaint_after(Duration::from_millis(45));
-        }
-
-        // Drag-and-drop a folder to scope search inside it
-        if let Some(dropped) = ui.dropped_files().first() {
-            let p = dropped.to_string_lossy().into_owned();
-            if dropped.is_dir() {
-                self.path_prefix = p;
-                self.trigger_search(0, ctx.waker.clone());
-            } else if let Some(parent) = dropped.parent() {
-                self.path_prefix = parent.to_string_lossy().into_owned();
-                self.trigger_search(0, ctx.waker.clone());
+    fn on_input_change(&mut self, id: &str, value: &str, host: &PanelHost) -> bool {
+        if id == "sort_mode"
+            && let Ok(m) = value.parse::<usize>()
+        {
+            if self.sort_mode != m {
+                self.sort_mode = m;
+                if self.has_active_query() {
+                    self.trigger_search(0, Some(host.waker()));
+                }
+                return true;
             }
         }
+        false
+    }
 
-        let t = ui.theme();
-
-        // Top filter + status bar
-        ui.row()
-            .w_fill()
-            .px(14)
-            .py(8)
-            .gap(8)
-            .items_center()
-            .bg_surface()
-            .children(|ui| {
-                let all_btn = ui.button("全部").small();
-                let all_clicked = if !self.folders_only {
-                    all_btn.primary().clicked()
-                } else {
-                    all_btn.outline().clicked()
-                };
-                if all_clicked && self.folders_only {
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+        match id {
+            "filter_all" => {
+                if self.folders_only {
                     self.folders_only = false;
                     if self.has_active_query() {
-                        self.trigger_search(0, ctx.waker.clone());
+                        self.trigger_search(0, Some(host.waker()));
                     }
                 }
-
-                let dir_btn = ui.button("仅文件夹").small();
-                let dir_clicked = if self.folders_only {
-                    dir_btn.primary().clicked()
-                } else {
-                    dir_btn.outline().clicked()
-                };
-                if dir_clicked && !self.folders_only {
+            }
+            "filter_dirs" => {
+                if !self.folders_only {
                     self.folders_only = true;
                     if self.has_active_query() {
-                        self.trigger_search(0, ctx.waker.clone());
+                        self.trigger_search(0, Some(host.waker()));
                     }
                 }
-
-                let sort_options = [
-                    (0usize, "相关度"),
-                    (1usize, "修改时间 ↓"),
-                    (2usize, "文件大小 ↓"),
-                    (3usize, "名称 A-Z"),
-                ];
-                let prev_sort = self.sort_mode;
-                ui.select(&mut self.sort_mode, &sort_options).small().w(116);
-                if self.sort_mode != prev_sort && self.has_active_query() {
-                    self.trigger_search(0, ctx.waker.clone());
+            }
+            "clear_scope" => {
+                self.path_prefix.clear();
+                self.trigger_search(0, Some(host.waker()));
+            }
+            "clear_history" => {
+                self.history.items.clear();
+                let db = PluginDb::new("pulse-search");
+                let _ = db.set_item("history", &self.history);
+            }
+            "pick_query" => {
+                if let Some(q) = value {
+                    self.needle = q.to_string();
+                    host.set_sub_query(q);
+                    self.trigger_search(0, Some(host.waker()));
                 }
-
-                if !self.path_prefix.is_empty() {
-                    let short = Path::new(&self.path_prefix)
-                        .file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or(&self.path_prefix);
-                    if ui
-                        .badge(format_args!("目录: {short}"))
-                        .primary()
-                        .closable()
-                        .closed()
-                    {
-                        self.path_prefix.clear();
-                        self.trigger_search(0, ctx.waker.clone());
-                    }
+            }
+            "retry_wake" => {
+                self.trigger_search(0, Some(host.waker()));
+            }
+            "load_more" => {
+                if (self.hits.len() as u32) < self.total && !self.loading_more {
+                    self.trigger_search(self.hits.len() as u32, Some(host.waker()));
                 }
-
-                ui.spacer();
-
-                let status_label = match self.status.state {
-                    ServiceState::Ready => format!("● 已索引 {}", format_count(self.status.count)),
-                    ServiceState::Waking => "◌ 唤醒 PulseIndex…".to_string(),
-                    ServiceState::Connecting => "◌ 连接中…".to_string(),
-                    ServiceState::Indexing => format!("◌ {}", self.status.text),
-                    ServiceState::Error => "● 服务未就绪".to_string(),
-                    ServiceState::Idle => "○ 休眠省电中".to_string(),
-                };
-                let status_color = match self.status.state {
-                    ServiceState::Ready => Color::hex(0x16a34a),
-                    ServiceState::Error => Color::hex(0xdc2626),
-                    ServiceState::Waking | ServiceState::Connecting | ServiceState::Indexing => {
-                        Color::hex(0xd97706)
-                    }
-                    ServiceState::Idle => t.muted_foreground,
-                };
-                ui.text(status_label).text_sm().text_color(status_color);
-
-                if self.has_active_query() && (!self.hits.is_empty() || !self.loading) {
-                    let plus = if self.partial { "+" } else { "" };
-                    ui.badge(format_args!("{}{} 条 · {}ms", self.total, plus, self.elapsed_ms));
+            }
+            "hit_open" | "hit_reveal" | "hit_copy_path" | "hit_copy_file" | "hit_pulse" => {
+                if let Some(idx) = value.and_then(|v| v.parse::<usize>().ok()) {
+                    self.selected = idx;
+                    let act = match id {
+                        "hit_open" => "open",
+                        "hit_reveal" => "reveal",
+                        "hit_copy_path" => "copy_path",
+                        "hit_copy_file" => "copy_file",
+                        "hit_pulse" => "pulse",
+                        _ => "open",
+                    };
+                    self.run_hit_action(idx, act, host);
                 }
+            }
+            _ => {}
+        }
+    }
+
+    fn view(&self) -> PanelView {
+        // Top filter + status bar
+        let mut top_children = vec![
+            PanelNode::Button {
+                id: "filter_all".into(),
+                label: "全部".into(),
+                value: None,
+                variant: if !self.folders_only {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Outline
+                },
+                small: true,
+                w: None,
+                h: None,
+                w_fill: false,
+                bg: None,
+                hover_bg: None,
+                text_color: None,
+                disabled: false,
+            },
+            PanelNode::Button {
+                id: "filter_dirs".into(),
+                label: "仅文件夹".into(),
+                value: None,
+                variant: if self.folders_only {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Outline
+                },
+                small: true,
+                w: None,
+                h: None,
+                w_fill: false,
+                bg: None,
+                hover_bg: None,
+                text_color: None,
+                disabled: false,
+            },
+            PanelNode::Select {
+                id: "sort_mode".into(),
+                selected: self.sort_mode,
+                options: vec![
+                    "相关度".into(),
+                    "修改时间 ↓".into(),
+                    "文件大小 ↓".into(),
+                    "名称 A-Z".into(),
+                ],
+                small: true,
+                w: Some(116.0),
+            },
+        ];
+
+        if !self.path_prefix.is_empty() {
+            let short = Path::new(&self.path_prefix)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&self.path_prefix);
+            top_children.push(PanelNode::Badge {
+                text: format!("目录: {short}"),
+                variant: BadgeVariant::Primary,
+                close_action: Some("clear_scope".into()),
             });
+        }
 
-        ui.separator();
+        top_children.push(spacer());
+
+        let status_label = match self.status.state {
+            ServiceState::Ready => format!("● 已索引 {}", format_count(self.status.count)),
+            ServiceState::Waking => "◌ 唤醒 PulseIndex…".to_string(),
+            ServiceState::Connecting => "◌ 连接中…".to_string(),
+            ServiceState::Indexing => format!("◌ {}", self.status.text),
+            ServiceState::Error => "● 服务未就绪".to_string(),
+            ServiceState::Idle => "○ 休眠省电中".to_string(),
+        };
+        let status_color = match self.status.state {
+            ServiceState::Ready => "success",
+            ServiceState::Error => "danger",
+            ServiceState::Waking | ServiceState::Connecting | ServiceState::Indexing => "warning",
+            ServiceState::Idle => "muted_fg",
+        };
+        top_children.push(PanelNode::Text {
+            text: status_label,
+            sm: true,
+            semibold: false,
+            medium: false,
+            muted: false,
+            mono: false,
+            truncate: false,
+            color: Some(status_color.into()),
+            align: None,
+            w: None,
+            w_fill: false,
+        });
+
+        if self.has_active_query() && (!self.hits.is_empty() || !self.loading) {
+            let plus = if self.partial { "+" } else { "" };
+            top_children.push(PanelNode::Badge {
+                text: format!("{}{} 条 · {}ms", self.total, plus, self.elapsed_ms),
+                variant: BadgeVariant::Default,
+                close_action: None,
+            });
+        }
+
+        let topbar = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(14.0)
+                .py(8.0)
+                .gap(8.0)
+                .items_center()
+                .bg("surface"),
+            top_children,
+        );
+
+        let mut root_children = vec![topbar, sep()];
 
         // Main area
         if !self.has_active_query() {
-            // Empty state: History + Syntax quick buttons
-            ui.column().fill().p(18).gap(14).children(|ui| {
-                ui.column().w_fill().gap(4).children(|ui| {
-                    ui.text("在顶部输入框键入关键词开始全盘搜索")
-                        .font_semibold();
-                    ui.text("直连 PulseIndex 命名管道 · 退出自动断开，15 秒后服务休眠归 0 MB（可拖入文件夹限定范围）")
-                        .text_sm()
-                        .muted();
-                });
+            let mut empty_blocks = vec![col(
+                NodeStyle::default().w_fill().gap(4.0),
+                vec![
+                    PanelNode::Text {
+                        text: "在顶部输入框键入关键词开始全盘搜索".into(),
+                        sm: false,
+                        semibold: true,
+                        medium: false,
+                        muted: false,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                    PanelNode::Text {
+                        text: "直连 PulseIndex 命名管道 · 退出自动断开，15 秒后服务休眠归 0 MB（可拖入文件夹限定范围）".into(),
+                        sm: true,
+                        semibold: false,
+                        medium: false,
+                        muted: true,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                ],
+            )];
 
-                if !self.history.items.is_empty() {
-                    ui.column().w_fill().gap(8).children(|ui| {
-                        ui.row().w_fill().items_center().children(|ui| {
-                            ui.text("最近搜索").text_sm().font_medium().muted();
-                            ui.spacer();
-                            if ui.button("清空").ghost().small().clicked() {
-                                self.history.items.clear();
-                                let db = PluginDb::new("pulse-search");
-                                let _ = db.set_item("history", &self.history);
-                            }
-                        });
-                        let mut picked: Option<String> = None;
-                        ui.flow().w_fill().gap(6).children(|ui| {
-                            for item in &self.history.items {
-                                if ui.button(item).outline().small().clicked() {
-                                    picked = Some(item.clone());
-                                }
-                            }
-                        });
-                        if let Some(q) = picked {
-                            self.needle = q.clone();
-                            ctx.set_sub_query(q);
-                            self.trigger_search(0, ctx.waker.clone());
-                        }
-                    });
-                }
-
-                ui.column().w_fill().gap(8).children(|ui| {
-                    ui.text("常用搜索语法（点击试用）")
-                        .text_sm()
-                        .font_medium()
-                        .muted();
-                    let syntaxes = [
-                        ("ext:pdf ", "按扩展名筛选"),
-                        ("size:>50mb ", "大于 50MB 的文件"),
-                        ("dm:today ", "今天修改的文件"),
-                        ("*.json", "通配符匹配"),
-                        ("report !old", "空格且 / !排除"),
-                        ("fapiao", "拼音全拼/首字母"),
-                    ];
-                    let mut picked: Option<String> = None;
-                    ui.flow().w_fill().gap(8).children(|ui| {
-                        for (q, desc) in syntaxes {
-                            if ui
-                                .button(format_args!("{q}  ({desc})"))
-                                .outline()
-                                .small()
-                                .clicked()
-                            {
-                                picked = Some(q.to_string());
-                            }
-                        }
-                    });
-                    if let Some(q) = picked {
-                        self.needle = q.clone();
-                        ctx.set_sub_query(q);
-                        self.trigger_search(0, ctx.waker.clone());
-                    }
-                });
-            });
-        } else if let Some(err) = self.error_msg.clone() {
-            ui.column()
-                .fill()
-                .p(24)
-                .gap(10)
-                .items_center()
-                .children(|ui| {
-                    ui.text("无法连接 PulseIndex 服务").font_semibold();
-                    ui.text(&err).text_sm().muted();
-                    if ui.button("重新唤醒 PulseIndex").primary().clicked() {
-                        self.trigger_search(0, ctx.waker.clone());
-                    }
-                });
-        } else if self.loading && self.hits.is_empty() {
-            ui.column()
-                .fill()
-                .p(28)
-                .gap(10)
-                .items_center()
-                .children(|ui| {
-                    ui.spinner();
-                    ui.text(&self.status.text).font_medium();
-                    ui.text("首次冷启动唤醒约需 1~2 秒，后续搜索毫秒级响应")
-                        .text_sm()
-                        .muted();
-                });
-        } else if self.hits.is_empty() {
-            ui.column()
-                .fill()
-                .p(28)
-                .gap(6)
-                .items_center()
-                .children(|ui| {
-                    ui.text("未找到匹配的文件").font_semibold();
-                    ui.text(if self.folders_only {
-                        "当前已开启「仅文件夹」，按 Tab 可切回全部"
-                    } else {
-                        "可尝试更短的关键词、拼音或清除目录限定"
+            if !self.history.items.is_empty() {
+                let hist_btns = self
+                    .history
+                    .items
+                    .iter()
+                    .map(|item| PanelNode::Button {
+                        id: "pick_query".into(),
+                        label: item.clone(),
+                        value: Some(item.clone()),
+                        variant: ButtonVariant::Outline,
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: false,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
                     })
-                    .text_sm()
-                    .muted();
-                });
-        } else {
-            // Virtual list of hits (uTools dark sleek row style with real Windows icons)
-            let hits_snapshot = self.hits.clone();
-            let selected = self.selected;
-            let has_pulse = self.has_pulse_exe;
-            let mut row_action: Option<(usize, &'static str)> = None;
+                    .collect();
 
-            ui.list(hits_snapshot.len())
-                .row_height(50)
-                .fill()
-                .show(|ui, i| {
-                    let hit = &hits_snapshot[i];
-                    let is_sel = i == selected;
-                    let row_bg = if is_sel {
-                        t.accent.alpha(if t.is_dark() { 0.22 } else { 0.14 })
-                    } else {
-                        t.background
-                    };
-                    let hover_bg = if is_sel {
-                        row_bg
-                    } else {
-                        t.foreground.alpha(0.05)
-                    };
-                    let file_icon = icon_util::get_file_icon_fast(&hit.path, hit.is_dir);
-
-                    let (_, row_resp) = ui
-                        .row()
-                        .fill()
-                        .px(12)
-                        .gap(10)
-                        .items_center()
-                        .bg(row_bg)
-                        .hover(|s| s.bg(hover_bg))
-                        .children_with_response(|ui| {
-                            let idx_text = if i < 9 {
-                                format!("{}", i + 1)
-                            } else {
-                                String::new()
-                            };
-                            ui.text(idx_text)
-                                .w(16)
-                                .text_sm()
-                                .text_color(if is_sel { t.accent } else { t.muted_foreground })
-                                .text_align(Align::Center);
-
-                            if let Some(ref bmp) = file_icon {
-                                ui.image(bmp).size(20, 20);
-                            } else if hit.is_dir {
-                                ui.icon(IconName::Folder)
-                                    .size(18)
-                                    .text_color(Color::hex(0xf59e0b));
-                            } else {
-                                ui.icon(IconName::File)
-                                    .size(18)
-                                    .text_color(Color::hex(0x94a3b8));
-                            }
-
-                            ui.column().w_fill().gap(1).children(|ui| {
-                                ui.text(&hit.name)
-                                    .font_medium()
-                                    .text_color(if is_sel {
-                                        if t.is_dark() {
-                                            Color::hex(0x93c5fd)
-                                        } else {
-                                            Color::hex(0x1d4ed8)
-                                        }
-                                    } else {
-                                        t.foreground
-                                    })
-                                    .truncate();
-                                ui.text(&hit.dir).text_sm().muted().truncate();
-                            });
-
-                            ui.column().w(78).items_end().gap(1).children(|ui| {
-                                ui.text(format_size(hit.size, hit.is_dir))
-                                    .text_sm()
-                                    .muted();
-                                ui.text(format_time(hit.mtime_ms)).text_sm().muted();
-                            });
-
-                            ui.row().gap(4).items_center().children(|ui| {
-                                if ui.button("定位").outline().small().clicked() {
-                                    row_action = Some((i, "reveal"));
-                                }
-                                if ui.button("路径").outline().small().clicked() {
-                                    row_action = Some((i, "copy_path"));
-                                }
-                                if ui.button("复制").outline().small().clicked() {
-                                    row_action = Some((i, "copy_file"));
-                                }
-                                if is_sel && has_pulse && ui.button("Pulse").ghost().small().clicked() {
-                                    row_action = Some((i, "pulse"));
-                                }
-                            });
-                        });
-
-                    if row_resp.hovered() {
-                        ui.set_cursor(CursorIcon::Pointer);
-                    }
-                    if row_resp.clicked() && row_action.is_none() {
-                        row_action = Some((i, "open"));
-                    }
-                });
-
-            if let Some((idx, act)) = row_action {
-                self.selected = idx;
-                self.run_hit_action(idx, act, ui, ctx);
+                empty_blocks.push(col(
+                    NodeStyle::default().w_fill().gap(8.0),
+                    vec![
+                        row(
+                            NodeStyle::default().w_fill().items_center(),
+                            vec![
+                                PanelNode::Text {
+                                    text: "最近搜索".into(),
+                                    sm: true,
+                                    semibold: false,
+                                    medium: true,
+                                    muted: true,
+                                    mono: false,
+                                    truncate: false,
+                                    color: None,
+                                    align: None,
+                                    w: None,
+                                    w_fill: false,
+                                },
+                                spacer(),
+                                PanelNode::Button {
+                                    id: "clear_history".into(),
+                                    label: "清空".into(),
+                                    value: None,
+                                    variant: ButtonVariant::Ghost,
+                                    small: true,
+                                    w: None,
+                                    h: None,
+                                    w_fill: false,
+                                    bg: None,
+                                    hover_bg: None,
+                                    text_color: None,
+                                    disabled: false,
+                                },
+                            ],
+                        ),
+                        PanelNode::Flow {
+                            gap: Some(6.0),
+                            w_fill: true,
+                            children: hist_btns,
+                        },
+                    ],
+                ));
             }
 
+            let syntaxes = [
+                ("ext:pdf ", "按扩展名筛选"),
+                ("size:>50mb ", "大于 50MB 的文件"),
+                ("dm:today ", "今天修改的文件"),
+                ("*.json", "通配符匹配"),
+                ("report !old", "空格且 / !排除"),
+                ("fapiao", "拼音全拼/首字母"),
+            ];
+            let syntax_btns = syntaxes
+                .iter()
+                .map(|(q, desc)| PanelNode::Button {
+                    id: "pick_query".into(),
+                    label: format!("{q}  ({desc})"),
+                    value: Some((*q).to_string()),
+                    variant: ButtonVariant::Outline,
+                    small: true,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                })
+                .collect();
+
+            empty_blocks.push(col(
+                NodeStyle::default().w_fill().gap(8.0),
+                vec![
+                    PanelNode::Text {
+                        text: "常用搜索语法（点击试用）".into(),
+                        sm: true,
+                        semibold: false,
+                        medium: true,
+                        muted: true,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                    PanelNode::Flow {
+                        gap: Some(8.0),
+                        w_fill: true,
+                        children: syntax_btns,
+                    },
+                ],
+            ));
+
+            root_children.push(col(
+                NodeStyle::default().fill().p(18.0).gap(14.0),
+                empty_blocks,
+            ));
+        } else if let Some(ref err) = self.error_msg {
+            root_children.push(col(
+                NodeStyle::default().fill().p(24.0).gap(10.0).items_center(),
+                vec![
+                    PanelNode::Text {
+                        text: "无法连接 PulseIndex 服务".into(),
+                        sm: false,
+                        semibold: true,
+                        medium: false,
+                        muted: false,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                    PanelNode::Text {
+                        text: err.clone(),
+                        sm: true,
+                        semibold: false,
+                        medium: false,
+                        muted: true,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                    PanelNode::Button {
+                        id: "retry_wake".into(),
+                        label: "重新唤醒 PulseIndex".into(),
+                        value: None,
+                        variant: ButtonVariant::Primary,
+                        small: false,
+                        w: None,
+                        h: None,
+                        w_fill: false,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
+                    },
+                ],
+            ));
+        } else if self.loading && self.hits.is_empty() {
+            root_children.push(col(
+                NodeStyle::default().fill().p(28.0).gap(10.0).items_center(),
+                vec![
+                    PanelNode::Spinner,
+                    PanelNode::Text {
+                        text: self.status.text.clone(),
+                        sm: false,
+                        semibold: false,
+                        medium: true,
+                        muted: false,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                    PanelNode::Text {
+                        text: "首次冷启动唤醒约需 1~2 秒，后续搜索毫秒级响应".into(),
+                        sm: true,
+                        semibold: false,
+                        medium: false,
+                        muted: true,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                ],
+            ));
+        } else if self.hits.is_empty() {
+            root_children.push(col(
+                NodeStyle::default().fill().p(28.0).gap(6.0).items_center(),
+                vec![
+                    PanelNode::Text {
+                        text: "未找到匹配的文件".into(),
+                        sm: false,
+                        semibold: true,
+                        medium: false,
+                        muted: false,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                    PanelNode::Text {
+                        text: if self.folders_only {
+                            "当前已开启「仅文件夹」，按 Tab 可切回全部".into()
+                        } else {
+                            "可尝试更短的关键词、拼音或清除目录限定".into()
+                        },
+                        sm: true,
+                        semibold: false,
+                        medium: false,
+                        muted: true,
+                        mono: false,
+                        truncate: false,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    },
+                ],
+            ));
+        } else {
+            let selected = self.selected;
+            let has_pulse = self.has_pulse_exe;
+            let items = self
+                .hits
+                .iter()
+                .enumerate()
+                .map(|(i, hit)| {
+                    let is_sel = i == selected;
+                    let row_bg = if is_sel { "selected" } else { "background" };
+                    let hover_bg = if is_sel { "selected" } else { "hover_row" };
+                    let idx_str = i.to_string();
+                    let idx_text = if i < 9 {
+                        format!("{}", i + 1)
+                    } else {
+                        String::new()
+                    };
+
+                    let mut act_btns = vec![
+                        PanelNode::Button {
+                            id: "hit_reveal".into(),
+                            label: "定位".into(),
+                            value: Some(idx_str.clone()),
+                            variant: ButtonVariant::Outline,
+                            small: true,
+                            w: None,
+                            h: None,
+                            w_fill: false,
+                            bg: None,
+                            hover_bg: None,
+                            text_color: None,
+                            disabled: false,
+                        },
+                        PanelNode::Button {
+                            id: "hit_copy_path".into(),
+                            label: "路径".into(),
+                            value: Some(idx_str.clone()),
+                            variant: ButtonVariant::Outline,
+                            small: true,
+                            w: None,
+                            h: None,
+                            w_fill: false,
+                            bg: None,
+                            hover_bg: None,
+                            text_color: None,
+                            disabled: false,
+                        },
+                        PanelNode::Button {
+                            id: "hit_copy_file".into(),
+                            label: "复制".into(),
+                            value: Some(idx_str.clone()),
+                            variant: ButtonVariant::Outline,
+                            small: true,
+                            w: None,
+                            h: None,
+                            w_fill: false,
+                            bg: None,
+                            hover_bg: None,
+                            text_color: None,
+                            disabled: false,
+                        },
+                    ];
+                    if is_sel && has_pulse {
+                        act_btns.push(PanelNode::Button {
+                            id: "hit_pulse".into(),
+                            label: "Pulse".into(),
+                            value: Some(idx_str.clone()),
+                            variant: ButtonVariant::Ghost,
+                            small: true,
+                            w: None,
+                            h: None,
+                            w_fill: false,
+                            bg: None,
+                            hover_bg: None,
+                            text_color: None,
+                            disabled: false,
+                        });
+                    }
+
+                    clickable_row(
+                        NodeStyle::default()
+                            .fill()
+                            .px(12.0)
+                            .gap(10.0)
+                            .items_center()
+                            .bg(row_bg)
+                            .hover_bg(hover_bg),
+                        "hit_open",
+                        Some(idx_str),
+                        vec![
+                            PanelNode::Text {
+                                text: idx_text,
+                                sm: true,
+                                semibold: false,
+                                medium: false,
+                                muted: false,
+                                mono: false,
+                                truncate: false,
+                                color: Some(if is_sel { "accent" } else { "muted_fg" }.into()),
+                                align: Some(AlignMode::Center),
+                                w: Some(16.0),
+                                w_fill: false,
+                            },
+                            PanelNode::FileIcon {
+                                path: hit.path.clone(),
+                                is_dir: hit.is_dir,
+                                size: 20.0,
+                            },
+                            col(
+                                NodeStyle::default().w_fill().gap(1.0),
+                                vec![
+                                    PanelNode::Text {
+                                        text: hit.name.clone(),
+                                        sm: false,
+                                        semibold: false,
+                                        medium: true,
+                                        muted: false,
+                                        mono: false,
+                                        truncate: true,
+                                        color: if is_sel {
+                                            Some("selected_text".into())
+                                        } else {
+                                            None
+                                        },
+                                        align: None,
+                                        w: None,
+                                        w_fill: false,
+                                    },
+                                    PanelNode::Text {
+                                        text: hit.dir.clone(),
+                                        sm: true,
+                                        semibold: false,
+                                        medium: false,
+                                        muted: true,
+                                        mono: false,
+                                        truncate: true,
+                                        color: None,
+                                        align: None,
+                                        w: None,
+                                        w_fill: false,
+                                    },
+                                ],
+                            ),
+                            col(
+                                NodeStyle::default().w(78.0).items_end().gap(1.0),
+                                vec![
+                                    PanelNode::Text {
+                                        text: format_size(hit.size, hit.is_dir),
+                                        sm: true,
+                                        semibold: false,
+                                        medium: false,
+                                        muted: true,
+                                        mono: false,
+                                        truncate: false,
+                                        color: None,
+                                        align: None,
+                                        w: None,
+                                        w_fill: false,
+                                    },
+                                    PanelNode::Text {
+                                        text: format_time(hit.mtime_ms),
+                                        sm: true,
+                                        semibold: false,
+                                        medium: false,
+                                        muted: true,
+                                        mono: false,
+                                        truncate: false,
+                                        color: None,
+                                        align: None,
+                                        w: None,
+                                        w_fill: false,
+                                    },
+                                ],
+                            ),
+                            row(NodeStyle::default().gap(4.0).items_center(), act_btns),
+                        ],
+                    )
+                })
+                .collect();
+
+            root_children.push(PanelNode::List {
+                row_height: 50.0,
+                fill: true,
+                items,
+            });
+
             if (self.hits.len() as u32) < self.total && !self.loading_more {
-                ui.row()
-                    .w_fill()
-                    .py(6)
-                    .items_center()
-                    .children(|ui| {
-                        ui.spacer();
-                        let plus = if self.partial { "+" } else { "" };
-                        if ui
-                            .button(format_args!(
+                let plus = if self.partial { "+" } else { "" };
+                root_children.push(row(
+                    NodeStyle::default().w_fill().py(6.0).items_center(),
+                    vec![
+                        spacer(),
+                        PanelNode::Button {
+                            id: "load_more".into(),
+                            label: format!(
                                 "加载更多（已显示 {} / {}{}）",
                                 self.hits.len(),
                                 self.total,
                                 plus
-                            ))
-                            .outline()
-                            .small()
-                            .clicked()
-                        {
-                            self.trigger_search(self.hits.len() as u32, ctx.waker.clone());
-                        }
-                        ui.spacer();
-                    });
+                            ),
+                            value: None,
+                            variant: ButtonVariant::Outline,
+                            small: true,
+                            w: None,
+                            h: None,
+                            w_fill: false,
+                            bg: None,
+                            hover_bg: None,
+                            text_color: None,
+                            disabled: false,
+                        },
+                        spacer(),
+                    ],
+                ));
             }
         }
 
-        ui.separator();
-        ui.row()
-            .w_fill()
-            .px(14)
-            .py(6)
-            .gap(12)
-            .items_center()
-            .bg_surface()
-            .children(|ui| {
-                ui.kbd("Enter");
-                ui.text("打开").text_sm().muted();
-                ui.kbd("Ctrl+Enter");
-                ui.text("定位目录").text_sm().muted();
-                ui.kbd("Tab");
-                ui.text("切换仅文件夹").text_sm().muted();
-                ui.kbd("↑/↓");
-                ui.text("选择结果").text_sm().muted();
-            });
+        // Keyboard hints footer
+        root_children.push(sep());
+        root_children.push(row(
+            NodeStyle::default()
+                .w_fill()
+                .px(14.0)
+                .py(6.0)
+                .gap(12.0)
+                .items_center()
+                .bg("surface"),
+            vec![
+                PanelNode::Kbd {
+                    text: "Enter".into(),
+                },
+                PanelNode::Text {
+                    text: "打开".into(),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                PanelNode::Kbd {
+                    text: "Ctrl+Enter".into(),
+                },
+                PanelNode::Text {
+                    text: "定位目录".into(),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                PanelNode::Kbd { text: "Tab".into() },
+                PanelNode::Text {
+                    text: "切换仅文件夹".into(),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                PanelNode::Kbd { text: "↑/↓".into() },
+                PanelNode::Text {
+                    text: "选择结果".into(),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+            ],
+        ));
+
+        PanelView {
+            uses_sub_input: true,
+            sub_input_placeholder: "输入文件名 / 拼音 / ext:pdf / size:>50mb / dm:today ...".into(),
+            preferred_height: Some(580.0),
+            capture_keys: vec![
+                "Tab".into(),
+                "Down".into(),
+                "Up".into(),
+                "PageDown".into(),
+                "PageUp".into(),
+                "Ctrl+Enter".into(),
+                "Enter".into(),
+            ],
+            root: col(NodeStyle::default().fill(), root_children),
+        }
     }
 }
 
@@ -1414,6 +1819,6 @@ fn format_time(ms: i64) -> String {
     }
 }
 
-fn main() -> Result<(), cpui::Error> {
-    run_window_plugin(PulseSearchPlugin::new())
+fn main() {
+    run_panel_plugin(PulseSearchPlugin::new());
 }

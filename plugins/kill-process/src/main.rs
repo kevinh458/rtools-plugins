@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use cpui::{Align, Color, Ui, Waker};
-use rtools_plugin_sdk::host::{PluginCtx, WindowPlugin, WindowPluginMeta, run_window_plugin};
+use rtools_plugin_sdk::panel::{
+    AlignMode, ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView, PanelWaker,
+    col, row, run_panel_plugin, sep, spacer,
+};
 use rtools_plugin_sdk::win_util::{self, CREATE_NO_WINDOW};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
@@ -19,7 +21,7 @@ struct ProcRow {
 }
 
 enum WorkerCmd {
-    Refresh(Option<Waker>),
+    Refresh(PanelWaker),
 }
 
 struct Snapshot {
@@ -45,12 +47,9 @@ impl KillProcessPlugin {
 
         std::thread::spawn(move || {
             let mut sys = System::new();
-            while let Ok(WorkerCmd::Refresh(waker)) = cmd_rx.recv() {
-                let mut latest_waker = waker;
+            while let Ok(WorkerCmd::Refresh(mut latest_waker)) = cmd_rx.recv() {
                 while let Ok(WorkerCmd::Refresh(w)) = cmd_rx.try_recv() {
-                    if w.is_some() {
-                        latest_waker = w;
-                    }
+                    latest_waker = w;
                 }
                 sys.refresh_processes_specifics(
                     ProcessesToUpdate::All,
@@ -77,9 +76,7 @@ impl KillProcessPlugin {
                     rows: list,
                     total_mem_gb: mem_sum as f64 / (1024.0 * 1024.0 * 1024.0),
                 });
-                if let Some(w) = latest_waker {
-                    w.wake();
-                }
+                latest_waker.wake();
             }
         });
 
@@ -95,13 +92,13 @@ impl KillProcessPlugin {
         }
     }
 
-    fn request_refresh(&mut self, waker: Option<Waker>) {
+    fn request_refresh(&mut self, host: &PanelHost) {
         self.last_refresh = Instant::now();
         self.refreshing = true;
-        let _ = self.cmd_tx.send(WorkerCmd::Refresh(waker));
+        let _ = self.cmd_tx.send(WorkerCmd::Refresh(host.waker()));
     }
 
-    fn kill_pid(&mut self, pid: u32, tree: bool, name: &str, ctx: &mut PluginCtx) {
+    fn kill_pid(&mut self, pid: u32, tree: bool, name: &str, host: &PanelHost) {
         let mut args = vec!["/F"];
         if tree {
             args.push("/T");
@@ -116,96 +113,155 @@ impl KillProcessPlugin {
             .is_ok_and(|s| s.success());
 
         if ok {
-            ctx.toast(format!(
+            host.toast(format!(
                 "已{}结束进程 {name} (PID {pid})",
                 if tree { "强制(含子进程)" } else { "" }
             ));
-            self.request_refresh(ctx.waker.clone());
+            self.request_refresh(host);
         } else {
-            ctx.toast(format!(
+            host.toast(format!(
                 "结束进程 {name} (PID {pid}) 失败（可能需要管理员权限）"
             ));
         }
     }
 }
 
-impl WindowPlugin for KillProcessPlugin {
-    fn meta(&self) -> WindowPluginMeta {
-        WindowPluginMeta {
-            id: "kill-process",
-            name: "关闭进程",
-            uses_sub_input: true,
-            sub_input_placeholder: "输入进程名、PID 或路径过滤（例如: node / chrome / 1234）...",
-            default_size: (860, 580),
-            min_size: (640, 420),
-        }
+impl PanelApp for KillProcessPlugin {
+    fn on_enter(&mut self, query: &str, _dark_mode: bool, host: &PanelHost) {
+        self.query = query.trim().to_string();
+        self.request_refresh(host);
     }
 
-    fn on_enter(&mut self, initial_query: &str, ctx: &mut PluginCtx) {
-        self.query = initial_query.trim().to_string();
-        self.request_refresh(ctx.waker.clone());
-    }
-
-    fn on_query_change(&mut self, query: &str, _ctx: &mut PluginCtx) {
+    fn on_query_change(&mut self, query: &str, _host: &PanelHost) {
         self.query = query.to_string();
     }
 
-    fn poll(&mut self, _ctx: &mut PluginCtx) {
+    fn on_input_change(&mut self, id: &str, value: &str, _host: &PanelHost) -> bool {
+        if id == "sort_by"
+            && let Ok(v) = value.parse::<usize>()
+        {
+            self.sort_by = v;
+            return true;
+        }
+        false
+    }
+
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+        match id {
+            "refresh" => self.request_refresh(host),
+            "reveal" => {
+                if let Some(path) = value
+                    && win_util::reveal_in_explorer(path).is_ok()
+                {
+                    host.hide_window();
+                }
+            }
+            "kill" | "kill_tree" => {
+                if let Some(raw) = value
+                    && let Some((pid_s, name)) = raw.split_once('|')
+                    && let Ok(pid) = pid_s.parse::<u32>()
+                {
+                    self.kill_pid(pid, id == "kill_tree", name, host);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn tick_interval(&self) -> Option<Duration> {
+        Some(Duration::from_secs(3))
+    }
+
+    fn poll(&mut self, host: &PanelHost) -> bool {
+        let mut changed = false;
         while let Ok(snap) = self.snap_rx.try_recv() {
             self.rows = snap.rows;
             self.total_mem_gb = snap.total_mem_gb;
             self.refreshing = false;
+            changed = true;
         }
+        if !self.refreshing && self.last_refresh.elapsed() >= Duration::from_secs(3) {
+            self.request_refresh(host);
+        }
+        changed
     }
 
-    fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
-        if !self.refreshing && self.last_refresh.elapsed() >= Duration::from_secs(3) {
-            self.request_refresh(ctx.waker.clone());
-        }
-        ui.request_repaint_after(Duration::from_secs(3));
-
-        let t = ui.theme();
-
-        ui.row()
-            .w_fill()
-            .px(14)
-            .py(8)
-            .gap(8)
-            .items_center()
-            .bg_surface()
-            .children(|ui| {
-                ui.text("排序:").text_sm().muted();
-                let sort_opts = [
-                    (0usize, "内存 ↓"),
-                    (1usize, "CPU ↓"),
-                    (2usize, "名称 A-Z"),
-                    (3usize, "PID ↑"),
-                ];
-                ui.select(&mut self.sort_by, &sort_opts).small().w(104);
-
-                if ui
-                    .button(if self.refreshing { "刷新中…" } else { "立即刷新" })
-                    .outline()
-                    .small()
-                    .clicked()
-                {
-                    self.request_refresh(ctx.waker.clone());
-                }
-
-                ui.spacer();
-                ui.text(format_args!(
-                    "共 {} 个进程 · 内存总计 {:.1} GB",
-                    self.rows.len(),
-                    self.total_mem_gb
-                ))
-                .text_sm()
-                .muted();
-            });
-
-        ui.separator();
+    fn view(&self) -> PanelView {
+        let toolbar = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(14.0)
+                .py(8.0)
+                .gap(8.0)
+                .items_center()
+                .bg("surface"),
+            vec![
+                PanelNode::Text {
+                    text: "排序:".into(),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                PanelNode::Select {
+                    id: "sort_by".into(),
+                    selected: self.sort_by,
+                    options: vec![
+                        "内存 ↓".into(),
+                        "CPU ↓".into(),
+                        "名称 A-Z".into(),
+                        "PID ↑".into(),
+                    ],
+                    small: true,
+                    w: Some(104.0),
+                },
+                PanelNode::Button {
+                    id: "refresh".into(),
+                    label: if self.refreshing {
+                        "刷新中…".into()
+                    } else {
+                        "立即刷新".into()
+                    },
+                    value: None,
+                    variant: ButtonVariant::Outline,
+                    small: true,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                },
+                spacer(),
+                PanelNode::Text {
+                    text: format!(
+                        "共 {} 个进程 · 内存总计 {:.1} GB",
+                        self.rows.len(),
+                        self.total_mem_gb
+                    ),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+            ],
+        );
 
         let q = self.query.trim().to_lowercase();
-        let mut filtered: Vec<ProcRow> = self
+        let mut filtered: Vec<&ProcRow> = self
             .rows
             .iter()
             .filter(|r| {
@@ -216,7 +272,6 @@ impl WindowPlugin for KillProcessPlugin {
                     || r.pid.to_string().contains(&q)
                     || r.exe_path.to_lowercase().contains(&q)
             })
-            .cloned()
             .collect();
 
         match self.sort_by {
@@ -226,90 +281,185 @@ impl WindowPlugin for KillProcessPlugin {
             _ => filtered.sort_by(|a, b| b.memory_mb.total_cmp(&a.memory_mb)),
         }
 
-        if filtered.is_empty() {
-            ui.column().fill().p(32).items_center().children(|ui| {
-                ui.text(if self.refreshing {
-                    "正在后台读取系统进程列表…"
-                } else {
-                    "未找到匹配的运行中进程"
-                })
-                .muted();
-            });
-            return;
-        }
-
-        let mut action_kill: Option<(u32, bool, String)> = None;
-        let mut action_reveal: Option<String> = None;
-
-        ui.list(filtered.len())
-            .row_height(44)
-            .fill()
-            .show(|ui, i| {
-                let row = &filtered[i];
-                let bg = if i % 2 == 1 {
-                    t.background.mix(t.foreground, 0.025)
-                } else {
-                    t.background
-                };
-                let mem_color = if row.memory_mb >= 300.0 {
-                    Color::hex(0xdc2626)
-                } else if row.memory_mb >= 100.0 {
-                    Color::hex(0xd97706)
-                } else {
-                    t.foreground
-                };
-
-                ui.row()
-                    .fill()
-                    .px(14)
-                    .gap(8)
-                    .items_center()
-                    .bg(bg)
-                    .children(|ui| {
-                        ui.text(format_args!("{}", row.pid)).text_sm().muted().w(58);
-                        ui.column().w_fill().gap(1).children(|ui| {
-                            ui.text(&row.name).font_medium();
-                            if !row.exe_path.is_empty() {
-                                ui.text(&row.exe_path).text_sm().muted().truncate();
-                            }
+        let body = if filtered.is_empty() {
+            col(
+                NodeStyle::default().fill().p(32.0).items_center(),
+                vec![PanelNode::Text {
+                    text: if self.refreshing {
+                        "正在后台读取系统进程列表…".into()
+                    } else {
+                        "未找到匹配的运行中进程".into()
+                    },
+                    sm: false,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                }],
+            )
+        } else {
+            let items = filtered
+                .into_iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    let bg = if i % 2 == 1 { "zebra" } else { "background" };
+                    let mem_color = if r.memory_mb >= 300.0 {
+                        Some("danger".into())
+                    } else if r.memory_mb >= 100.0 {
+                        Some("warning".into())
+                    } else {
+                        None
+                    };
+                    let mut name_col = vec![PanelNode::Text {
+                        text: r.name.clone(),
+                        sm: false,
+                        semibold: false,
+                        medium: true,
+                        muted: false,
+                        mono: false,
+                        truncate: true,
+                        color: None,
+                        align: None,
+                        w: None,
+                        w_fill: false,
+                    }];
+                    if !r.exe_path.is_empty() {
+                        name_col.push(PanelNode::Text {
+                            text: r.exe_path.clone(),
+                            sm: true,
+                            semibold: false,
+                            medium: false,
+                            muted: true,
+                            mono: false,
+                            truncate: true,
+                            color: None,
+                            align: None,
+                            w: None,
+                            w_fill: false,
                         });
-                        ui.text(format_args!("{:.1} MB", row.memory_mb))
-                            .text_sm()
-                            .font_medium()
-                            .text_color(mem_color)
-                            .w(80)
-                            .text_align(Align::End);
-                        ui.text(format_args!("{:.1}%", row.cpu_percent))
-                            .text_sm()
-                            .muted()
-                            .w(50)
-                            .text_align(Align::End);
-
-                        if !row.exe_path.is_empty()
-                            && ui.button("定位").ghost().small().clicked()
-                        {
-                            action_reveal = Some(row.exe_path.clone());
-                        }
-                        if ui.button("结束").danger().small().clicked() {
-                            action_kill = Some((row.pid, false, row.name.clone()));
-                        }
-                        if ui.button("结束树").outline().small().clicked() {
-                            action_kill = Some((row.pid, true, row.name.clone()));
-                        }
+                    }
+                    let payload = format!("{}|{}", r.pid, r.name);
+                    let mut row_children = vec![
+                        PanelNode::Text {
+                            text: r.pid.to_string(),
+                            sm: true,
+                            semibold: false,
+                            medium: false,
+                            muted: true,
+                            mono: false,
+                            truncate: false,
+                            color: None,
+                            align: None,
+                            w: Some(58.0),
+                            w_fill: false,
+                        },
+                        col(NodeStyle::default().w_fill().gap(1.0), name_col),
+                        PanelNode::Text {
+                            text: format!("{:.1} MB", r.memory_mb),
+                            sm: true,
+                            semibold: false,
+                            medium: true,
+                            muted: false,
+                            mono: false,
+                            truncate: false,
+                            color: mem_color,
+                            align: Some(AlignMode::End),
+                            w: Some(80.0),
+                            w_fill: false,
+                        },
+                        PanelNode::Text {
+                            text: format!("{:.1}%", r.cpu_percent),
+                            sm: true,
+                            semibold: false,
+                            medium: false,
+                            muted: true,
+                            mono: false,
+                            truncate: false,
+                            color: None,
+                            align: Some(AlignMode::End),
+                            w: Some(50.0),
+                            w_fill: false,
+                        },
+                    ];
+                    if !r.exe_path.is_empty() {
+                        row_children.push(PanelNode::Button {
+                            id: "reveal".into(),
+                            label: "定位".into(),
+                            value: Some(r.exe_path.clone()),
+                            variant: ButtonVariant::Ghost,
+                            small: true,
+                            w: None,
+                            h: None,
+                            w_fill: false,
+                            bg: None,
+                            hover_bg: None,
+                            text_color: None,
+                            disabled: false,
+                        });
+                    }
+                    row_children.push(PanelNode::Button {
+                        id: "kill".into(),
+                        label: "结束".into(),
+                        value: Some(payload.clone()),
+                        variant: ButtonVariant::Danger,
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: false,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
                     });
-            });
+                    row_children.push(PanelNode::Button {
+                        id: "kill_tree".into(),
+                        label: "结束树".into(),
+                        value: Some(payload),
+                        variant: ButtonVariant::Outline,
+                        small: true,
+                        w: None,
+                        h: None,
+                        w_fill: false,
+                        bg: None,
+                        hover_bg: None,
+                        text_color: None,
+                        disabled: false,
+                    });
+                    row(
+                        NodeStyle::default()
+                            .fill()
+                            .px(14.0)
+                            .gap(8.0)
+                            .items_center()
+                            .bg(bg),
+                        row_children,
+                    )
+                })
+                .collect();
 
-        if let Some((pid, tree, name)) = action_kill {
-            self.kill_pid(pid, tree, &name, ctx);
-        }
-        if let Some(p) = action_reveal
-            && win_util::reveal_in_explorer(&p).is_ok()
-        {
-            ctx.hide_window();
+            PanelNode::List {
+                row_height: 44.0,
+                fill: true,
+                items,
+            }
+        };
+
+        PanelView {
+            uses_sub_input: true,
+            sub_input_placeholder: "输入进程名、PID 或路径过滤（例如: node / chrome / 1234）..."
+                .into(),
+            preferred_height: Some(580.0),
+            capture_keys: Vec::new(),
+            root: col(NodeStyle::default().fill(), vec![toolbar, sep(), body]),
         }
     }
 }
 
-fn main() -> Result<(), cpui::Error> {
-    run_window_plugin(KillProcessPlugin::new())
+fn main() {
+    run_panel_plugin(KillProcessPlugin::new());
 }

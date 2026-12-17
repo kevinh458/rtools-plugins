@@ -1,11 +1,11 @@
 {
   "id": "hosts-switcher",
   "name": "Hosts 切换",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "多方案切换 Windows Hosts 文件，自动 UAC 提权写入并刷新 DNS",
   "author": "kevinh458",
   "badge": "网络工具",
-  "mode": "window",
+  "mode": "panel",
   "keywords": ["hosts", "host", "switchhosts", "dns", "域名", "切换"],
   "matchers": ["hosts_rule"],
   "features": [

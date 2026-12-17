@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use cpui::{Color, CursorIcon, Ui};
 use rtools_plugin_sdk::db::PluginDb;
-use rtools_plugin_sdk::host::{PluginCtx, WindowPlugin, WindowPluginMeta, run_window_plugin};
+use rtools_plugin_sdk::panel::{
+    ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView, col, row,
+    run_panel_plugin, sep, spacer,
+};
 use rtools_plugin_sdk::win_util::CREATE_NO_WINDOW;
 use serde::{Deserialize, Serialize};
 use std::os::windows::process::CommandExt;
@@ -36,7 +38,10 @@ struct EditForm {
 struct RemoteDesktopPlugin {
     store: RemoteStore,
     search: String,
+    search_rev: u64,
+    form_rev: u64,
     show_password: bool,
+    dark_mode: bool,
     form_open: bool,
     form: EditForm,
 }
@@ -48,7 +53,10 @@ impl RemoteDesktopPlugin {
         Self {
             store,
             search: String::new(),
+            search_rev: 1,
+            form_rev: 1,
             show_password: false,
+            dark_mode: true,
             form_open: false,
             form: EditForm::default(),
         }
@@ -61,6 +69,7 @@ impl RemoteDesktopPlugin {
 
     fn open_add(&mut self) {
         self.form = EditForm::default();
+        self.form_rev += 1;
         self.form_open = true;
     }
 
@@ -74,15 +83,16 @@ impl RemoteDesktopPlugin {
                 password: h.password.clone(),
                 note: h.note.clone(),
             };
+            self.form_rev += 1;
             self.form_open = true;
         }
     }
 
-    fn submit_form(&mut self, ctx: &mut PluginCtx) {
+    fn submit_form(&mut self, host: &PanelHost) {
         let code = self.form.code.trim().to_string();
         let address = self.form.address.trim().to_string();
         if code.is_empty() || address.is_empty() {
-            ctx.toast("请填写「编号」和「地址/设备代码」");
+            host.toast("请填写「编号」和「地址/设备代码」");
             return;
         }
 
@@ -112,26 +122,26 @@ impl RemoteDesktopPlugin {
         match self.save() {
             Ok(()) => {
                 self.form_open = false;
-                ctx.toast("已保存远程桌面配置");
+                host.toast("已保存远程桌面配置");
             }
-            Err(e) => ctx.toast(format!("保存失败: {e}")),
+            Err(e) => host.toast(format!("保存失败: {e}")),
         }
     }
 
-    fn connect_host(&self, host: &RemoteHost, ctx: &mut PluginCtx) {
-        let addr = host.address.trim();
+    fn connect_host(&self, entry: &RemoteHost, host: &PanelHost) {
+        let addr = entry.address.trim();
         if addr.is_empty() {
-            ctx.toast("地址为空，无法连接");
+            host.toast("地址为空，无法连接");
             return;
         }
 
         let host_only = addr.split(':').next().unwrap_or(addr);
-        if !host.username.trim().is_empty() {
+        if !entry.username.trim().is_empty() {
             let mut cmd = Command::new("cmdkey.exe");
             cmd.arg(format!("/generic:TERMSRV/{host_only}"))
-                .arg(format!("/user:{}", host.username.trim()));
-            if !host.password.is_empty() {
-                cmd.arg(format!("/pass:{}", host.password));
+                .arg(format!("/user:{}", entry.username.trim()));
+            if !entry.password.is_empty() {
+                cmd.arg(format!("/pass:{}", entry.password));
             }
             let _ = cmd.creation_flags(CREATE_NO_WINDOW).output();
         }
@@ -142,81 +152,220 @@ impl RemoteDesktopPlugin {
             .spawn()
         {
             Ok(_) => {
-                ctx.toast(format!("正在连接 {} ({addr})", host.code));
-                ctx.hide_window();
+                host.toast(format!("正在连接 {} ({addr})", entry.code));
+                host.hide_window();
             }
-            Err(e) => ctx.toast(format!("启动远程桌面失败: {e}")),
+            Err(e) => host.toast(format!("启动远程桌面失败: {e}")),
         }
     }
 }
 
-impl WindowPlugin for RemoteDesktopPlugin {
-    fn meta(&self) -> WindowPluginMeta {
-        WindowPluginMeta {
-            id: "remote-desktop",
-            name: "远程桌面管理 (RemoteLI)",
-            uses_sub_input: false,
-            sub_input_placeholder: "",
-            default_size: (860, 580),
-            min_size: (680, 420),
+impl PanelApp for RemoteDesktopPlugin {
+    fn on_enter(&mut self, query: &str, dark_mode: bool, _host: &PanelHost) {
+        self.dark_mode = dark_mode;
+        if !query.trim().is_empty() {
+            self.search = query.trim().to_string();
+            self.search_rev += 1;
         }
     }
 
-    fn on_enter(&mut self, initial_query: &str, _ctx: &mut PluginCtx) {
-        if !initial_query.trim().is_empty() {
-            self.search = initial_query.trim().to_string();
+    fn on_theme_change(&mut self, dark_mode: bool, _host: &PanelHost) {
+        self.dark_mode = dark_mode;
+    }
+
+    fn on_input_change(&mut self, id: &str, value: &str, _host: &PanelHost) -> bool {
+        match id {
+            "search" => {
+                self.search = value.to_string();
+                true
+            }
+            "form_code" => {
+                self.form.code = value.to_string();
+                false
+            }
+            "form_address" => {
+                self.form.address = value.to_string();
+                false
+            }
+            "form_username" => {
+                self.form.username = value.to_string();
+                false
+            }
+            "form_password" => {
+                self.form.password = value.to_string();
+                false
+            }
+            "form_note" => {
+                self.form.note = value.to_string();
+                false
+            }
+            _ => false,
         }
     }
 
-    fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
-        let t = ui.theme();
-
-        ui.row()
-            .w_fill()
-            .px(14)
-            .py(10)
-            .gap(8)
-            .items_center()
-            .bg_surface()
-            .children(|ui| {
-                ui.text("编号").font_semibold().w(120);
-                ui.text("地址/设备代码").font_semibold().w(150);
-                ui.text("用户名").font_semibold().w(115);
-
-                if ui
-                    .button(if self.show_password { "👁 密码" } else { "⊘ 密码" })
-                    .outline()
-                    .small()
-                    .w(78)
-                    .clicked()
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+        match id {
+            "toggle_pw" => self.show_password = !self.show_password,
+            "toggle_theme" => {
+                self.dark_mode = !self.dark_mode;
+                host.toggle_theme();
+            }
+            "open_add" => self.open_add(),
+            "form_cancel" => self.form_open = false,
+            "form_save" => self.submit_form(host),
+            "connect" => {
+                if let Some(idx) = value.and_then(|v| v.parse::<usize>().ok())
+                    && let Some(entry) = self.store.hosts.get(idx).cloned()
                 {
-                    self.show_password = !self.show_password;
+                    self.connect_host(&entry, host);
                 }
-
-                ui.text("备注").font_semibold().w(88);
-
-                if ui
-                    .button(if ctx.dark_mode { "🌙 暗" } else { "☀ 亮" })
-                    .outline()
-                    .small()
-                    .clicked()
+            }
+            "edit" => {
+                if let Some(idx) = value.and_then(|v| v.parse::<usize>().ok()) {
+                    self.open_edit(idx);
+                }
+            }
+            "delete" => {
+                if let Some(idx) = value.and_then(|v| v.parse::<usize>().ok())
+                    && idx < self.store.hosts.len()
                 {
-                    ctx.toggle_theme();
+                    let removed = self.store.hosts.remove(idx);
+                    let _ = self.save();
+                    host.toast(format!("已删除 {}", removed.code));
                 }
+            }
+            _ => {}
+        }
+    }
 
-                ui.spacer();
+    fn view(&self) -> PanelView {
+        let header = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(14.0)
+                .py(10.0)
+                .gap(8.0)
+                .items_center()
+                .bg("surface"),
+            vec![
+                PanelNode::Text {
+                    text: "编号".into(),
+                    sm: false,
+                    semibold: true,
+                    medium: false,
+                    muted: false,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(120.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "地址/设备代码".into(),
+                    sm: false,
+                    semibold: true,
+                    medium: false,
+                    muted: false,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(150.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "用户名".into(),
+                    sm: false,
+                    semibold: true,
+                    medium: false,
+                    muted: false,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(115.0),
+                    w_fill: false,
+                },
+                PanelNode::Button {
+                    id: "toggle_pw".into(),
+                    label: if self.show_password {
+                        "👁 密码".into()
+                    } else {
+                        "⊘ 密码".into()
+                    },
+                    value: None,
+                    variant: ButtonVariant::Outline,
+                    small: true,
+                    w: Some(78.0),
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                },
+                PanelNode::Text {
+                    text: "备注".into(),
+                    sm: false,
+                    semibold: true,
+                    medium: false,
+                    muted: false,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(88.0),
+                    w_fill: false,
+                },
+                PanelNode::Button {
+                    id: "toggle_theme".into(),
+                    label: if self.dark_mode {
+                        "🌙 暗".into()
+                    } else {
+                        "☀ 亮".into()
+                    },
+                    value: None,
+                    variant: ButtonVariant::Outline,
+                    small: true,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                },
+                spacer(),
+                PanelNode::Button {
+                    id: "open_add".into(),
+                    label: "+".into(),
+                    value: None,
+                    variant: ButtonVariant::Primary,
+                    small: true,
+                    w: Some(34.0),
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
+                },
+                PanelNode::TextInput {
+                    id: "search".into(),
+                    value: self.search.clone(),
+                    rev: self.search_rev,
+                    placeholder: "搜索".into(),
+                    password: false,
+                    revealable: false,
+                    small: true,
+                    w: Some(150.0),
+                    w_fill: false,
+                },
+            ],
+        );
 
-                if ui.button("+").primary().small().w(34).clicked() {
-                    self.open_add();
-                }
-
-                ui.text_input(&mut self.search)
-                    .placeholder("搜索")
-                    .small()
-                    .w(150);
-            });
-
-        ui.separator();
+        let mut root_children = vec![header, sep()];
 
         if self.form_open {
             let title = if self.form.editing_index.is_some() {
@@ -224,59 +373,132 @@ impl WindowPlugin for RemoteDesktopPlugin {
             } else {
                 "新增远程连接"
             };
-            let mut do_save = false;
-            let mut do_cancel = false;
-
-            ui.column()
-                .w_fill()
-                .p(14)
-                .gap(10)
-                .bg_muted()
-                .children(|ui| {
-                    ui.row().w_fill().items_center().children(|ui| {
-                        ui.text(title).font_semibold();
-                        ui.spacer();
-                        if ui.button("取消").ghost().small().clicked() {
-                            do_cancel = true;
-                        }
-                        if ui.button("保存").primary().small().clicked() {
-                            do_save = true;
-                        }
-                    });
-                    ui.row().w_fill().gap(8).children(|ui| {
-                        ui.text_input(&mut self.form.code)
-                            .placeholder("编号 / 名称 (如: 生产服务器)")
-                            .w_fill();
-                        ui.text_input(&mut self.form.address)
-                            .placeholder("地址/端口 (如: 192.168.1.10:3389)")
-                            .w_fill();
-                    });
-                    ui.row().w_fill().gap(8).children(|ui| {
-                        ui.text_input(&mut self.form.username)
-                            .placeholder("用户名 (如: Administrator)")
-                            .w_fill();
-                        ui.text_input(&mut self.form.password)
-                            .placeholder("密码")
-                            .password()
-                            .revealable()
-                            .w_fill();
-                        ui.text_input(&mut self.form.note)
-                            .placeholder("备注")
-                            .w_fill();
-                    });
-                });
-
-            ui.separator();
-
-            if do_cancel {
-                self.form_open = false;
-            } else if do_save {
-                self.submit_form(ctx);
-            }
+            root_children.push(col(
+                NodeStyle::default()
+                    .w_fill()
+                    .p(14.0)
+                    .gap(10.0)
+                    .bg("muted"),
+                vec![
+                    row(
+                        NodeStyle::default().w_fill().items_center(),
+                        vec![
+                            PanelNode::Text {
+                                text: title.into(),
+                                sm: false,
+                                semibold: true,
+                                medium: false,
+                                muted: false,
+                                mono: false,
+                                truncate: false,
+                                color: None,
+                                align: None,
+                                w: None,
+                                w_fill: false,
+                            },
+                            spacer(),
+                            PanelNode::Button {
+                                id: "form_cancel".into(),
+                                label: "取消".into(),
+                                value: None,
+                                variant: ButtonVariant::Ghost,
+                                small: true,
+                                w: None,
+                                h: None,
+                                w_fill: false,
+                                bg: None,
+                                hover_bg: None,
+                                text_color: None,
+                                disabled: false,
+                            },
+                            PanelNode::Button {
+                                id: "form_save".into(),
+                                label: "保存".into(),
+                                value: None,
+                                variant: ButtonVariant::Primary,
+                                small: true,
+                                w: None,
+                                h: None,
+                                w_fill: false,
+                                bg: None,
+                                hover_bg: None,
+                                text_color: None,
+                                disabled: false,
+                            },
+                        ],
+                    ),
+                    row(
+                        NodeStyle::default().w_fill().gap(8.0),
+                        vec![
+                            PanelNode::TextInput {
+                                id: "form_code".into(),
+                                value: self.form.code.clone(),
+                                rev: self.form_rev,
+                                placeholder: "编号 / 名称 (如: 生产服务器)".into(),
+                                password: false,
+                                revealable: false,
+                                small: false,
+                                w: None,
+                                w_fill: true,
+                            },
+                            PanelNode::TextInput {
+                                id: "form_address".into(),
+                                value: self.form.address.clone(),
+                                rev: self.form_rev,
+                                placeholder: "地址/端口 (如: 192.168.1.10:3389)".into(),
+                                password: false,
+                                revealable: false,
+                                small: false,
+                                w: None,
+                                w_fill: true,
+                            },
+                        ],
+                    ),
+                    row(
+                        NodeStyle::default().w_fill().gap(8.0),
+                        vec![
+                            PanelNode::TextInput {
+                                id: "form_username".into(),
+                                value: self.form.username.clone(),
+                                rev: self.form_rev,
+                                placeholder: "用户名 (如: Administrator)".into(),
+                                password: false,
+                                revealable: false,
+                                small: false,
+                                w: None,
+                                w_fill: true,
+                            },
+                            PanelNode::TextInput {
+                                id: "form_password".into(),
+                                value: self.form.password.clone(),
+                                rev: self.form_rev,
+                                placeholder: "密码".into(),
+                                password: true,
+                                revealable: true,
+                                small: false,
+                                w: None,
+                                w_fill: true,
+                            },
+                            PanelNode::TextInput {
+                                id: "form_note".into(),
+                                value: self.form.note.clone(),
+                                rev: self.form_rev,
+                                placeholder: "备注".into(),
+                                password: false,
+                                revealable: false,
+                                small: false,
+                                w: None,
+                                w_fill: true,
+                            },
+                        ],
+                    ),
+                ],
+            ));
+            root_children.push(sep());
         }
 
         let q = self.search.trim().to_lowercase();
-        let filtered: Vec<(usize, RemoteHost)> = self
+        let filtered: Vec<(usize, &RemoteHost)> = self
             .store
             .hosts
             .iter()
@@ -290,160 +512,214 @@ impl WindowPlugin for RemoteDesktopPlugin {
                     || h.username.to_lowercase().contains(&q)
                     || h.note.to_lowercase().contains(&q)
             })
-            .map(|(i, h)| (i, h.clone()))
             .collect();
 
         if filtered.is_empty() {
-            ui.column()
-                .fill()
-                .p(32)
-                .gap(10)
-                .items_center()
-                .children(|ui| {
-                    ui.text(if self.store.hosts.is_empty() {
-                        "还没有远程桌面记录"
+            let mut empty_children = vec![
+                PanelNode::Text {
+                    text: if self.store.hosts.is_empty() {
+                        "还没有远程桌面记录".into()
                     } else {
-                        "未找到匹配的服务器"
-                    })
-                    .font_semibold();
-                    ui.text("点击右上角「+」添加服务器地址、用户名和密码，支持一键免密连接 mstsc")
-                        .text_sm()
-                        .muted();
-                    if self.store.hosts.is_empty()
-                        && ui.button("+ 添加第一台服务器").primary().clicked()
-                    {
-                        self.open_add();
-                    }
+                        "未找到匹配的服务器".into()
+                    },
+                    sm: false,
+                    semibold: true,
+                    medium: false,
+                    muted: false,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "点击右上角「+」添加服务器地址、用户名和密码，支持一键免密连接 mstsc"
+                        .into(),
+                    sm: true,
+                    semibold: false,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: false,
+                },
+            ];
+            if self.store.hosts.is_empty() {
+                empty_children.push(PanelNode::Button {
+                    id: "open_add".into(),
+                    label: "+ 添加第一台服务器".into(),
+                    value: None,
+                    variant: ButtonVariant::Primary,
+                    small: false,
+                    w: None,
+                    h: None,
+                    w_fill: false,
+                    bg: None,
+                    hover_bg: None,
+                    text_color: None,
+                    disabled: false,
                 });
-            return;
-        }
-
-        let mut connect_idx: Option<usize> = None;
-        let mut edit_idx: Option<usize> = None;
-        let mut delete_idx: Option<usize> = None;
-        let show_pw = self.show_password;
-
-        ui.list(filtered.len())
-            .row_height(46)
-            .fill()
-            .show(|ui, row_i| {
-                let (orig_idx, host) = &filtered[row_i];
-                let bg = if row_i % 2 == 1 {
-                    t.background.mix(t.foreground, 0.025)
-                } else {
-                    t.background
-                };
-
-                ui.row()
-                    .fill()
-                    .px(14)
-                    .gap(8)
-                    .items_center()
-                    .bg(bg)
-                    .children(|ui| {
-                        ui.text(&host.code)
-                            .font_semibold()
-                            .text_color(Color::hex(0x2563eb))
-                            .w(120);
-                        ui.text(&host.address).w(150);
-                        ui.text(&host.username).w(115);
-
-                        let pw_display = if host.password.is_empty() {
-                            "-"
-                        } else if show_pw {
-                            &host.password
-                        } else {
-                            "*"
-                        };
-                        ui.text(pw_display).w(78).muted();
-                        ui.text(&host.note).w_fill().muted();
-
-                        let (_, conn_resp) = ui
-                            .row()
-                            .w(52)
-                            .h(26)
-                            .rounded_sm()
-                            .bg(Color::hex(0x52c41a))
-                            .hover(|s| s.bg(Color::hex(0x73d13d)))
-                            .justify_center()
+            }
+            root_children.push(col(
+                NodeStyle::default().fill().p(32.0).gap(10.0).items_center(),
+                empty_children,
+            ));
+        } else {
+            let show_pw = self.show_password;
+            let items = filtered
+                .into_iter()
+                .enumerate()
+                .map(|(row_i, (orig_idx, h))| {
+                    let bg = if row_i % 2 == 1 { "zebra" } else { "background" };
+                    let pw_display = if h.password.is_empty() {
+                        "-".to_string()
+                    } else if show_pw {
+                        h.password.clone()
+                    } else {
+                        "*".to_string()
+                    };
+                    let idx_str = orig_idx.to_string();
+                    row(
+                        NodeStyle::default()
+                            .fill()
+                            .px(14.0)
+                            .gap(8.0)
                             .items_center()
-                            .children_with_response(|ui| {
-                                ui.text("连接")
-                                    .text_sm()
-                                    .font_medium()
-                                    .text_color(Color::hex(0xffffff));
-                            });
-                        if conn_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if conn_resp.clicked() {
-                            connect_idx = Some(*orig_idx);
-                        }
+                            .bg(bg),
+                        vec![
+                            PanelNode::Text {
+                                text: h.code.clone(),
+                                sm: false,
+                                semibold: true,
+                                medium: false,
+                                muted: false,
+                                mono: false,
+                                truncate: true,
+                                color: Some("#2563eb".into()),
+                                align: None,
+                                w: Some(120.0),
+                                w_fill: false,
+                            },
+                            PanelNode::Text {
+                                text: h.address.clone(),
+                                sm: false,
+                                semibold: false,
+                                medium: false,
+                                muted: false,
+                                mono: false,
+                                truncate: true,
+                                color: None,
+                                align: None,
+                                w: Some(150.0),
+                                w_fill: false,
+                            },
+                            PanelNode::Text {
+                                text: h.username.clone(),
+                                sm: false,
+                                semibold: false,
+                                medium: false,
+                                muted: false,
+                                mono: false,
+                                truncate: true,
+                                color: None,
+                                align: None,
+                                w: Some(115.0),
+                                w_fill: false,
+                            },
+                            PanelNode::Text {
+                                text: pw_display,
+                                sm: false,
+                                semibold: false,
+                                medium: false,
+                                muted: true,
+                                mono: false,
+                                truncate: true,
+                                color: None,
+                                align: None,
+                                w: Some(78.0),
+                                w_fill: false,
+                            },
+                            PanelNode::Text {
+                                text: h.note.clone(),
+                                sm: false,
+                                semibold: false,
+                                medium: false,
+                                muted: true,
+                                mono: false,
+                                truncate: true,
+                                color: None,
+                                align: None,
+                                w: None,
+                                w_fill: true,
+                            },
+                            PanelNode::Button {
+                                id: "connect".into(),
+                                label: "连接".into(),
+                                value: Some(idx_str.clone()),
+                                variant: ButtonVariant::Custom,
+                                small: true,
+                                w: Some(52.0),
+                                h: Some(26.0),
+                                w_fill: false,
+                                bg: Some("#52c41a".into()),
+                                hover_bg: Some("#73d13d".into()),
+                                text_color: Some("#ffffff".into()),
+                                disabled: false,
+                            },
+                            PanelNode::Button {
+                                id: "edit".into(),
+                                label: "编辑".into(),
+                                value: Some(idx_str.clone()),
+                                variant: ButtonVariant::Custom,
+                                small: true,
+                                w: Some(52.0),
+                                h: Some(26.0),
+                                w_fill: false,
+                                bg: Some("#faad14".into()),
+                                hover_bg: Some("#ffc53d".into()),
+                                text_color: Some("#ffffff".into()),
+                                disabled: false,
+                            },
+                            PanelNode::Button {
+                                id: "delete".into(),
+                                label: "删除".into(),
+                                value: Some(idx_str),
+                                variant: ButtonVariant::Custom,
+                                small: true,
+                                w: Some(52.0),
+                                h: Some(26.0),
+                                w_fill: false,
+                                bg: Some("#ff4d4f".into()),
+                                hover_bg: Some("#ff7875".into()),
+                                text_color: Some("#ffffff".into()),
+                                disabled: false,
+                            },
+                        ],
+                    )
+                })
+                .collect();
 
-                        let (_, edit_resp) = ui
-                            .row()
-                            .w(52)
-                            .h(26)
-                            .rounded_sm()
-                            .bg(Color::hex(0xfaad14))
-                            .hover(|s| s.bg(Color::hex(0xffc53d)))
-                            .justify_center()
-                            .items_center()
-                            .children_with_response(|ui| {
-                                ui.text("编辑")
-                                    .text_sm()
-                                    .font_medium()
-                                    .text_color(Color::hex(0xffffff));
-                            });
-                        if edit_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if edit_resp.clicked() {
-                            edit_idx = Some(*orig_idx);
-                        }
-
-                        let (_, del_resp) = ui
-                            .row()
-                            .w(52)
-                            .h(26)
-                            .rounded_sm()
-                            .bg(Color::hex(0xff4d4f))
-                            .hover(|s| s.bg(Color::hex(0xff7875)))
-                            .justify_center()
-                            .items_center()
-                            .children_with_response(|ui| {
-                                ui.text("删除")
-                                    .text_sm()
-                                    .font_medium()
-                                    .text_color(Color::hex(0xffffff));
-                            });
-                        if del_resp.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if del_resp.clicked() {
-                            delete_idx = Some(*orig_idx);
-                        }
-                    });
+            root_children.push(PanelNode::List {
+                row_height: 46.0,
+                fill: true,
+                items,
             });
+        }
 
-        if let Some(idx) = connect_idx
-            && let Some(host) = self.store.hosts.get(idx).cloned()
-        {
-            self.connect_host(&host, ctx);
-        }
-        if let Some(idx) = edit_idx {
-            self.open_edit(idx);
-        }
-        if let Some(idx) = delete_idx
-            && idx < self.store.hosts.len()
-        {
-            let removed = self.store.hosts.remove(idx);
-            let _ = self.save();
-            ctx.toast(format!("已删除 {}", removed.code));
+        PanelView {
+            uses_sub_input: false,
+            sub_input_placeholder: String::new(),
+            preferred_height: Some(580.0),
+            capture_keys: Vec::new(),
+            root: col(NodeStyle::default().fill(), root_children),
         }
     }
 }
 
-fn main() -> Result<(), cpui::Error> {
-    run_window_plugin(RemoteDesktopPlugin::new())
+fn main() {
+    run_panel_plugin(RemoteDesktopPlugin::new());
 }

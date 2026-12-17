@@ -1,6 +1,10 @@
 pub mod db;
+#[cfg(feature = "window")]
 pub mod host;
+#[cfg(feature = "window")]
 pub mod icon_util;
+pub mod panel;
+#[cfg(feature = "window")]
 pub mod theme;
 pub mod win_util;
 

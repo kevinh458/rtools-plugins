@@ -1,11 +1,11 @@
 {
   "id": "pulse-search",
   "name": "Pulse 全盘搜索",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "直连 PulseIndex 命名管道极速全盘搜索（退出自动断连释放内存）",
   "author": "kevinh458",
   "badge": "全盘搜索",
-  "mode": "window",
+  "mode": "panel",
   "keywords": ["ps", "pulse", "搜文件", "全盘搜索", "找文件", "everything"],
   "matchers": ["over_fallback"],
   "features": [
