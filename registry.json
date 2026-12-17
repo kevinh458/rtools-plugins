@@ -294,7 +294,7 @@
     {
       "id": "secret-reader",
       "name": "摸鱼阅读",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "高隐蔽性上班摸鱼本地电子书阅读器：支持 TXT/EPUB/MOBI、真透明伪装悬浮窗、5 种鼠标快速隐藏、全局老板键与翻页热键、自动翻页、章节跳转与全文搜索跳转",
       "author": "kevinh458",
       "badge": "效率摸鱼",
@@ -399,10 +399,10 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/secret-reader-v1.0.0/secret-reader.exe",
-      "sha256": "8daa2b9ec9caabba093285ecadfef992e235d8ed52ce84d46b146cb819c8432e",
-      "size_kb": 4740,
-      "updated_at": "2026-12-17T07:36:24Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/secret-reader-v1.0.1/secret-reader.exe",
+      "sha256": "0d0530d41a823bf396e002a94f05495664d9b52a6222f103d6785464ff67fc37",
+      "size_kb": 4742,
+      "updated_at": "2026-12-17T07:54:43Z"
     },
     {
       "id": "wasm-demo",
