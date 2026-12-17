@@ -92,7 +92,7 @@ struct JsonEditorPlugin {
     error_context: Option<String>,
     last_validated_hash: u64,
 
-    // uTools-style bottom `this | JS 过滤` bar
+    // Bottom `this | JS 过滤` bar
     js_expr: String,
     js_last_expr: String,
     js_result: Option<Result<String, String>>,
@@ -791,7 +791,7 @@ impl WindowPlugin for JsonEditorPlugin {
     fn ui(&mut self, ui: &mut Ui<'_>, ctx: &mut PluginCtx) {
         let t = ui.theme();
 
-        // 1. Top uTools-style Multi-Tab + View Switcher Bar
+        // 1. Top Multi-Tab + View Switcher Bar
         let mut switch_tab: Option<usize> = None;
         let mut close_tab_idx: Option<usize> = None;
         let mut add_new_tab = false;
@@ -972,7 +972,7 @@ impl WindowPlugin for JsonEditorPlugin {
 
         ui.separator();
 
-        // 4. Bottom uTools-style `this | JS 过滤` + Compact Icon Toolbar (matching Screenshot 2!)
+        // 4. Bottom `this | JS 过滤` + Compact Icon Toolbar
         ui.row()
             .w_fill()
             .h(40)

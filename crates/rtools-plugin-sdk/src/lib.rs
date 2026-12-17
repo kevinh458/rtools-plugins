@@ -16,7 +16,7 @@ pub mod win_util;
 use std::path::PathBuf;
 
 /// Returns the shared RTools data directory (`%LOCALAPPDATA%\RTools`) so external plugins
-/// share the exact same uTools-style document DB & cloud sync namespaces as RTools itself.
+/// share the exact same revisioned document DB & cloud sync namespaces as RTools itself.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")

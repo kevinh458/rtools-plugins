@@ -580,7 +580,7 @@ impl WasmPanelApp for DevToolboxApp {
     fn view(&self) -> PanelView {
         let tool = self.tool_ref();
         let main = col(
-            NodeStyle::default().fill().px(12.0).py(10.0).gap(8.0),
+            NodeStyle::default().fill().px(14.0).py(12.0).gap(10.0),
             vec![
                 row(
                     NodeStyle::default().w_fill().gap(8.0).items_center(),

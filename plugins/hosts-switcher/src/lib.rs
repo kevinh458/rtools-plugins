@@ -234,11 +234,12 @@ impl WasmPanelApp for HostsPlugin {
     }
 
     fn view(&self) -> PanelView {
+        let enabled_count = self.store.profiles.iter().filter(|p| p.enabled).count();
         let toolbar = row(
             NodeStyle::default()
                 .w_fill()
-                .px(14.0)
-                .py(8.0)
+                .px(16.0)
+                .py(10.0)
                 .gap(8.0)
                 .items_center()
                 .bg("surface"),
@@ -256,12 +257,21 @@ impl WasmPanelApp for HostsPlugin {
                     w: None,
                     w_fill: false,
                 },
+                PanelNode::Badge {
+                    text: format!("已启用 {enabled_count} 个"),
+                    variant: if enabled_count > 0 {
+                        BadgeVariant::Success
+                    } else {
+                        BadgeVariant::Default
+                    },
+                    close_action: None,
+                },
                 spacer(),
                 PanelNode::Button {
                     id: "flush_dns".into(),
                     label: "刷新 DNS".into(),
                     value: None,
-                    variant: ButtonVariant::Outline,
+                    variant: ButtonVariant::Ghost,
                     small: true,
                     w: None,
                     h: None,
@@ -273,7 +283,7 @@ impl WasmPanelApp for HostsPlugin {
                 },
                 PanelNode::Button {
                     id: "reload_sys".into(),
-                    label: "重新读取系统 Hosts".into(),
+                    label: "读取系统 Hosts".into(),
                     value: None,
                     variant: ButtonVariant::Outline,
                     small: true,
@@ -287,7 +297,7 @@ impl WasmPanelApp for HostsPlugin {
                 },
                 PanelNode::Button {
                     id: "apply_sys".into(),
-                    label: "✓ 应用到系统 Hosts".into(),
+                    label: "应用到系统 Hosts".into(),
                     value: None,
                     variant: ButtonVariant::Primary,
                     small: true,
@@ -305,7 +315,7 @@ impl WasmPanelApp for HostsPlugin {
         let mut sidebar_children = vec![
             PanelNode::Button {
                 id: "select_sys".into(),
-                label: "📄 系统 Hosts (只读)".into(),
+                label: "系统 Hosts（只读）".into(),
                 value: None,
                 variant: if self.selected.is_none() {
                     ButtonVariant::Primary
@@ -534,7 +544,7 @@ impl WasmPanelApp for HostsPlugin {
             ],
         };
 
-        let editor = col(NodeStyle::default().fill().p(10.0).gap(8.0), editor_children);
+        let editor = col(NodeStyle::default().fill().p(14.0).gap(10.0), editor_children);
 
         let status_color = if self.status_msg.starts_with('✓') {
             Some("success".into())

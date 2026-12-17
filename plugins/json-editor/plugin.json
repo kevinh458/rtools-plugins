@@ -1,7 +1,7 @@
 {
   "id": "json-editor",
   "name": "JSON 编辑器",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "智能括号补全与回车自动缩进、行号折叠、括号匹配高亮、JS 过滤、树形视图、Diff 对比与代码生成",
   "author": "kevinh458",
   "badge": "开发工具",

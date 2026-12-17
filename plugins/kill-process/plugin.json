@@ -1,7 +1,7 @@
 {
   "id": "kill-process",
   "name": "关闭进程",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "后台无卡顿搜索系统进程、查看内存/CPU 占用并一键结束进程或进程树",
   "author": "kevinh458",
   "badge": "系统管理",

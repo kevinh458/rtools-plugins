@@ -1,6 +1,6 @@
 use rtools_plugin_sdk::export_wasm_panel_plugin;
 use rtools_plugin_sdk::panel::{
-    ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer,
+    BadgeVariant, ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer,
 };
 use rtools_plugin_sdk::wasm::{
     WasmPanelApp, WasmPanelHost, host_db_load_or_default, host_db_save, host_exec, host_now_millis,
@@ -229,17 +229,17 @@ impl WasmPanelApp for RemoteDesktopPlugin {
     }
 
     fn view(&self) -> PanelView {
-        let header = row(
+        let toolbar = row(
             NodeStyle::default()
                 .w_fill()
-                .px(14.0)
+                .px(16.0)
                 .py(10.0)
                 .gap(8.0)
                 .items_center()
                 .bg("surface"),
             vec![
                 PanelNode::Text {
-                    text: "编号".into(),
+                    text: "远程桌面管理".into(),
                     sm: false,
                     semibold: true,
                     medium: false,
@@ -248,75 +248,35 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                     truncate: false,
                     color: None,
                     align: None,
-                    w: Some(120.0),
+                    w: None,
                     w_fill: false,
                 },
-                PanelNode::Text {
-                    text: "地址/设备代码".into(),
-                    sm: false,
-                    semibold: true,
-                    medium: false,
-                    muted: false,
-                    mono: false,
-                    truncate: false,
-                    color: None,
-                    align: None,
-                    w: Some(150.0),
-                    w_fill: false,
+                PanelNode::Badge {
+                    text: format!("{} 台主机", self.store.hosts.len()),
+                    variant: BadgeVariant::Default,
+                    close_action: None,
                 },
-                PanelNode::Text {
-                    text: "用户名".into(),
-                    sm: false,
-                    semibold: true,
-                    medium: false,
-                    muted: false,
-                    mono: false,
-                    truncate: false,
-                    color: None,
-                    align: None,
-                    w: Some(115.0),
+                spacer(),
+                PanelNode::TextInput {
+                    id: "search".into(),
+                    value: self.search.clone(),
+                    rev: self.search_rev,
+                    placeholder: "搜索编号 / IP / 备注…".into(),
+                    password: false,
+                    revealable: false,
+                    small: true,
+                    w: Some(180.0),
                     w_fill: false,
                 },
                 PanelNode::Button {
                     id: "toggle_pw".into(),
                     label: if self.show_password {
-                        "👁 密码".into()
+                        "隐藏密码".into()
                     } else {
-                        "⊘ 密码".into()
+                        "显示密码".into()
                     },
                     value: None,
-                    variant: ButtonVariant::Outline,
-                    small: true,
-                    w: Some(78.0),
-                    h: None,
-                    w_fill: false,
-                    bg: None,
-                    hover_bg: None,
-                    text_color: None,
-                    disabled: false,
-                },
-                PanelNode::Text {
-                    text: "备注".into(),
-                    sm: false,
-                    semibold: true,
-                    medium: false,
-                    muted: false,
-                    mono: false,
-                    truncate: false,
-                    color: None,
-                    align: None,
-                    w: Some(88.0),
-                    w_fill: false,
-                },
-                PanelNode::Button {
-                    id: "toggle_theme".into(),
-                    label: if self.dark_mode {
-                        "🌙 暗".into()
-                    } else {
-                        "☀ 亮".into()
-                    },
-                    value: None,
-                    variant: ButtonVariant::Outline,
+                    variant: ButtonVariant::Ghost,
                     small: true,
                     w: None,
                     h: None,
@@ -326,14 +286,13 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                     text_color: None,
                     disabled: false,
                 },
-                spacer(),
                 PanelNode::Button {
                     id: "open_add".into(),
-                    label: "+".into(),
+                    label: "+ 新建连接".into(),
                     value: None,
                     variant: ButtonVariant::Primary,
                     small: true,
-                    w: Some(34.0),
+                    w: None,
                     h: None,
                     w_fill: false,
                     bg: None,
@@ -341,21 +300,100 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                     text_color: None,
                     disabled: false,
                 },
-                PanelNode::TextInput {
-                    id: "search".into(),
-                    value: self.search.clone(),
-                    rev: self.search_rev,
-                    placeholder: "搜索".into(),
-                    password: false,
-                    revealable: false,
-                    small: true,
-                    w: Some(150.0),
+            ],
+        );
+
+        let table_header = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(16.0)
+                .py(6.0)
+                .gap(8.0)
+                .items_center()
+                .bg("background"),
+            vec![
+                PanelNode::Text {
+                    text: "编号".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(120.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "地址 / 端口".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(155.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "用户名".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(108.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "密码".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(74.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "备注".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: None,
+                    w_fill: true,
+                },
+                PanelNode::Text {
+                    text: "操作".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(168.0),
                     w_fill: false,
                 },
             ],
         );
 
-        let mut root_children = vec![header, sep()];
+        let mut root_children = vec![toolbar, sep()];
 
         if self.form_open {
             let title = if self.form.editing_index.is_some() {
@@ -364,12 +402,15 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                 "新增远程连接"
             };
             root_children.push(col(
-                NodeStyle::default()
-                    .w_fill()
-                    .p(14.0)
-                    .gap(10.0)
-                    .bg("muted"),
-                vec![
+                NodeStyle::default().w_fill().px(14.0).py(10.0),
+                vec![col(
+                    NodeStyle::default()
+                        .w_fill()
+                        .p(14.0)
+                        .gap(10.0)
+                        .bg("surface")
+                        .rounded("lg"),
+                    vec![
                     row(
                         NodeStyle::default().w_fill().items_center(),
                         vec![
@@ -483,9 +524,11 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                         ],
                     ),
                 ],
-            ));
+            )]));
             root_children.push(sep());
         }
+        root_children.push(table_header);
+        root_children.push(sep());
 
         let q = self.search.trim().to_lowercase();
         let filtered: Vec<(usize, &RemoteHost)> = self
@@ -576,10 +619,11 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                     row(
                         NodeStyle::default()
                             .fill()
-                            .px(14.0)
+                            .px(16.0)
                             .gap(8.0)
                             .items_center()
-                            .bg(bg),
+                            .bg(bg)
+                            .hover_bg("hover_row"),
                         vec![
                             PanelNode::Text {
                                 text: h.code.clone(),
@@ -589,7 +633,7 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                                 muted: false,
                                 mono: false,
                                 truncate: true,
-                                color: Some("#2563eb".into()),
+                                color: Some("accent".into()),
                                 align: None,
                                 w: Some(120.0),
                                 w_fill: false,
@@ -600,11 +644,11 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                                 semibold: false,
                                 medium: false,
                                 muted: false,
-                                mono: false,
+                                mono: true,
                                 truncate: true,
                                 color: None,
                                 align: None,
-                                w: Some(150.0),
+                                w: Some(155.0),
                                 w_fill: false,
                             },
                             PanelNode::Text {
@@ -617,25 +661,25 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                                 truncate: true,
                                 color: None,
                                 align: None,
-                                w: Some(115.0),
+                                w: Some(108.0),
                                 w_fill: false,
                             },
                             PanelNode::Text {
                                 text: pw_display,
-                                sm: false,
+                                sm: true,
                                 semibold: false,
                                 medium: false,
                                 muted: true,
-                                mono: false,
+                                mono: true,
                                 truncate: true,
                                 color: None,
                                 align: None,
-                                w: Some(78.0),
+                                w: Some(74.0),
                                 w_fill: false,
                             },
                             PanelNode::Text {
                                 text: h.note.clone(),
-                                sm: false,
+                                sm: true,
                                 semibold: false,
                                 medium: false,
                                 muted: true,
@@ -650,42 +694,42 @@ impl WasmPanelApp for RemoteDesktopPlugin {
                                 id: "connect".into(),
                                 label: "连接".into(),
                                 value: Some(idx_str.clone()),
-                                variant: ButtonVariant::Custom,
+                                variant: ButtonVariant::Primary,
                                 small: true,
                                 w: Some(52.0),
-                                h: Some(26.0),
+                                h: None,
                                 w_fill: false,
-                                bg: Some("#52c41a".into()),
-                                hover_bg: Some("#73d13d".into()),
-                                text_color: Some("#ffffff".into()),
+                                bg: None,
+                                hover_bg: None,
+                                text_color: None,
                                 disabled: false,
                             },
                             PanelNode::Button {
                                 id: "edit".into(),
                                 label: "编辑".into(),
                                 value: Some(idx_str.clone()),
-                                variant: ButtonVariant::Custom,
+                                variant: ButtonVariant::Outline,
                                 small: true,
                                 w: Some(52.0),
-                                h: Some(26.0),
+                                h: None,
                                 w_fill: false,
-                                bg: Some("#faad14".into()),
-                                hover_bg: Some("#ffc53d".into()),
-                                text_color: Some("#ffffff".into()),
+                                bg: None,
+                                hover_bg: None,
+                                text_color: None,
                                 disabled: false,
                             },
                             PanelNode::Button {
                                 id: "delete".into(),
                                 label: "删除".into(),
                                 value: Some(idx_str),
-                                variant: ButtonVariant::Custom,
+                                variant: ButtonVariant::Ghost,
                                 small: true,
                                 w: Some(52.0),
-                                h: Some(26.0),
+                                h: None,
                                 w_fill: false,
-                                bg: Some("#ff4d4f".into()),
-                                hover_bg: Some("#ff7875".into()),
-                                text_color: Some("#ffffff".into()),
+                                bg: None,
+                                hover_bg: None,
+                                text_color: None,
                                 disabled: false,
                             },
                         ],

@@ -204,7 +204,7 @@ pub fn col_fill(gap: f32, children: Vec<PanelNode>) -> PanelNode {
 
 pub fn card(children: Vec<PanelNode>) -> PanelNode {
     col(
-        NodeStyle::default().w_fill().gap(4.0).px(10.0).py(8.0).bg("surface").rounded("md"),
+        NodeStyle::default().w_fill().gap(6.0).px(12.0).py(10.0).bg("surface").rounded("lg"),
         children,
     )
 }
@@ -230,7 +230,7 @@ pub fn kv_row(label: &str, value: &str, copyable: bool) -> PanelNode {
         children.push(copy_btn(value.to_string()));
     }
     row(
-        NodeStyle::default().w_fill().gap(6.0).items_center().px(10.0).py(6.0).bg("surface").rounded("md"),
+        NodeStyle::default().w_fill().gap(8.0).items_center().px(12.0).py(7.0).bg("surface").rounded("lg"),
         children,
     )
 }

@@ -1,7 +1,7 @@
 {
   "id": "remote-desktop",
   "name": "远程桌面管理 (RemoteLI)",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "管理并一键免密连接 Windows RDP 远程桌面服务器",
   "author": "kevinh458",
   "badge": "远程桌面",

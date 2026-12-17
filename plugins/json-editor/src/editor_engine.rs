@@ -9,7 +9,7 @@ pub struct TextEditOp {
     pub new_caret: usize,
 }
 
-/// Computes smart Enter behavior matching Monaco / CodeMirror / uTools JSON Editor:
+/// Computes smart Enter behavior matching modern code editors (Monaco / CodeMirror):
 /// - `{|}` or `[|]` -> expands into 3 lines with caret on the middle indented line (`{\n  |\n}`)
 /// - After `{` or `[` -> newline + `base_indent + indent_unit`
 /// - Normal line -> newline + `base_indent`
@@ -469,7 +469,7 @@ pub fn toggle_fold_on_line(text: &str, line_idx: usize, indent_spaces: usize) ->
     }
 }
 
-/// Folds all depth-1 containers into single lines (uTools `⤓ 全部折叠` behavior).
+/// Folds all depth-1 containers into single lines (`⤓ 全部折叠` behavior).
 pub fn fold_depth_one(val: &Value, indent_spaces: usize) -> String {
     let pad = " ".repeat(indent_spaces.max(2));
     match val {
@@ -514,7 +514,7 @@ pub fn format_value_with_indent(val: &Value, indent_spaces: usize) -> Option<Str
     }
 }
 
-/// Loose JSON / JSON5 repair parser (inspired by GitHub uTools JSON editors & jsonrepair):
+/// Loose JSON / JSON5 repair parser (inspired by jsonrepair):
 /// - Unwraps double-encoded / escaped JSON strings (`"{\"a\":1}"` or `{\"a\":1}`)
 /// - Strips `//` line comments and `/* ... */` block comments (string-aware)
 /// - Converts single-quoted strings `'abc'` to `"abc"`

@@ -95,6 +95,10 @@ impl WasmPanelApp for WasmDemoApp {
             }
             "mode_encode" => self.decode_mode = false,
             "mode_decode" => self.decode_mode = true,
+            "clear" => {
+                self.input_text.clear();
+                self.input_rev += 1;
+            }
             "swap" => {
                 if let Ok(out) = self.compute_codec_output() {
                     self.input_text = out;
@@ -151,13 +155,13 @@ impl WasmPanelApp for WasmDemoApp {
                     rows.push(clickable_row(
                         NodeStyle::default()
                             .w_fill()
-                            .px(12.0)
-                            .py(9.0)
-                            .gap(10.0)
+                            .px(14.0)
+                            .py(11.0)
+                            .gap(12.0)
                             .items_center()
                             .bg("surface")
                             .hover_bg("muted")
-                            .rounded("md"),
+                            .rounded("lg"),
                         "copy",
                         Some(val.clone()),
                         vec![
@@ -230,6 +234,7 @@ impl WasmPanelApp for WasmDemoApp {
                                 tab_btn("mode_encode", "编码 Encode", !self.decode_mode),
                                 tab_btn("mode_decode", "解码 Decode", self.decode_mode),
                                 btn("swap", "⇅ 互换"),
+                                btn("clear", "清空"),
                                 spacer(),
                                 copy_out_btn,
                             ],

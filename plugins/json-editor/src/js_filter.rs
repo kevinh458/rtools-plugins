@@ -1,6 +1,6 @@
 use serde_json::{Map, Number, Value};
 
-/// Evaluates uTools-style JavaScript filter expressions against a JSON root (`this`).
+/// Evaluates JavaScript filter expressions against a JSON root (`this`).
 ///
 /// Supported syntax examples:
 /// - `.key.subkey`, `this.key.subkey`, `["special-key"]`

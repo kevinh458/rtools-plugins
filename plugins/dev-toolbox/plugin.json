@@ -1,7 +1,7 @@
 {
   "id": "dev-toolbox",
   "name": "DevBox 开发工具箱",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "离线开发常用工具箱：二维码生成与解码、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
   "author": "kevinh458",
   "badge": "开发工具",

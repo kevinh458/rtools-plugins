@@ -1,6 +1,6 @@
 use rtools_plugin_sdk::export_wasm_panel_plugin;
 use rtools_plugin_sdk::panel::{
-    AlignMode, ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer,
+    AlignMode, BadgeVariant, ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer,
 };
 use rtools_plugin_sdk::wasm::{
     ProcessInfo, WasmPanelApp, WasmPanelHost, host_exec, host_list_processes,
@@ -92,11 +92,25 @@ impl WasmPanelApp for KillProcessPlugin {
     }
 
     fn view(&self) -> PanelView {
+        let q = self.query.trim().to_lowercase();
+        let mut filtered: Vec<&ProcessInfo> = self
+            .rows
+            .iter()
+            .filter(|r| {
+                if q.is_empty() {
+                    return true;
+                }
+                r.name.to_lowercase().contains(&q)
+                    || r.pid.to_string().contains(&q)
+                    || r.exe_path.to_lowercase().contains(&q)
+            })
+            .collect();
+
         let toolbar = row(
             NodeStyle::default()
                 .w_fill()
-                .px(14.0)
-                .py(8.0)
+                .px(16.0)
+                .py(10.0)
                 .gap(8.0)
                 .items_center()
                 .bg("surface"),
@@ -124,11 +138,11 @@ impl WasmPanelApp for KillProcessPlugin {
                         "PID ↑".into(),
                     ],
                     small: true,
-                    w: Some(104.0),
+                    w: Some(108.0),
                 },
                 PanelNode::Button {
                     id: "refresh".into(),
-                    label: "立即刷新".into(),
+                    label: "刷新".into(),
                     value: None,
                     variant: ButtonVariant::Outline,
                     small: true,
@@ -141,14 +155,45 @@ impl WasmPanelApp for KillProcessPlugin {
                     disabled: false,
                 },
                 spacer(),
+                PanelNode::Badge {
+                    text: format!("{} / {} 进程", filtered.len(), self.rows.len()),
+                    variant: BadgeVariant::Default,
+                    close_action: None,
+                },
+                PanelNode::Badge {
+                    text: format!("内存 {:.1} GB", self.total_mem_gb),
+                    variant: BadgeVariant::Primary,
+                    close_action: None,
+                },
+            ],
+        );
+
+        let table_header = row(
+            NodeStyle::default()
+                .w_fill()
+                .px(16.0)
+                .py(6.0)
+                .gap(8.0)
+                .items_center()
+                .bg("background"),
+            vec![
                 PanelNode::Text {
-                    text: format!(
-                        "共 {} 个进程 · 内存总计 {:.1} GB",
-                        self.rows.len(),
-                        self.total_mem_gb
-                    ),
+                    text: "PID".into(),
                     sm: true,
-                    semibold: false,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: None,
+                    w: Some(58.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "进程名称与路径".into(),
+                    sm: true,
+                    semibold: true,
                     medium: false,
                     muted: true,
                     mono: false,
@@ -156,24 +201,49 @@ impl WasmPanelApp for KillProcessPlugin {
                     color: None,
                     align: None,
                     w: None,
+                    w_fill: true,
+                },
+                PanelNode::Text {
+                    text: "内存".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: Some(AlignMode::End),
+                    w: Some(80.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "CPU".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: Some(AlignMode::End),
+                    w: Some(50.0),
+                    w_fill: false,
+                },
+                PanelNode::Text {
+                    text: "操作".into(),
+                    sm: true,
+                    semibold: true,
+                    medium: false,
+                    muted: true,
+                    mono: false,
+                    truncate: false,
+                    color: None,
+                    align: Some(AlignMode::End),
+                    w: Some(150.0),
                     w_fill: false,
                 },
             ],
         );
-
-        let q = self.query.trim().to_lowercase();
-        let mut filtered: Vec<&ProcessInfo> = self
-            .rows
-            .iter()
-            .filter(|r| {
-                if q.is_empty() {
-                    return true;
-                }
-                r.name.to_lowercase().contains(&q)
-                    || r.pid.to_string().contains(&q)
-                    || r.exe_path.to_lowercase().contains(&q)
-            })
-            .collect();
 
         match self.sort_by {
             1 => filtered.sort_by(|a, b| b.cpu_percent.total_cmp(&a.cpu_percent)),
@@ -331,10 +401,11 @@ impl WasmPanelApp for KillProcessPlugin {
                     row(
                         NodeStyle::default()
                             .fill()
-                            .px(14.0)
+                            .px(16.0)
                             .gap(8.0)
                             .items_center()
-                            .bg(bg),
+                            .bg(bg)
+                            .hover_bg("hover_row"),
                         row_children,
                     )
                 })
@@ -354,7 +425,10 @@ impl WasmPanelApp for KillProcessPlugin {
             preferred_height: Some(580.0),
             capture_keys: Vec::new(),
             refresh_ms: Some(3000),
-            root: col(NodeStyle::default().fill(), vec![toolbar, sep(), body]),
+            root: col(
+                NodeStyle::default().fill(),
+                vec![toolbar, sep(), table_header, sep(), body],
+            ),
         }
     }
 }
