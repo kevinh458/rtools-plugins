@@ -1,11 +1,14 @@
 {
   "id": "hosts-switcher",
   "name": "Hosts 切换",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "多方案切换 Windows Hosts 文件，自动 UAC 提权写入并刷新 DNS",
   "author": "kevinh458",
   "badge": "网络工具",
   "mode": "panel",
+  "min_rtools": ">=0.2.4",
+  "panel_protocol": 1,
+  "permissions": ["db", "fs", "exec"],
   "keywords": ["hosts", "host", "switchhosts", "dns", "域名", "切换"],
   "matchers": ["hosts_rule"],
   "features": [
@@ -15,5 +18,5 @@
       "cmds": ["hosts", "host", "switchhosts", "dns", "域名"]
     }
   ],
-  "entry": "hosts-switcher.exe"
+  "entry": "hosts-switcher.wasm"
 }

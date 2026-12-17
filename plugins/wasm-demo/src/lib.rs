@@ -277,6 +277,7 @@ impl WasmPanelApp for WasmDemoApp {
             sub_input_placeholder: String::new(),
             preferred_height: Some(460.0),
             capture_keys: Vec::new(),
+            refresh_ms: None,
             root: col(
                 NodeStyle::default().fill(),
                 vec![

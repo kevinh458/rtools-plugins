@@ -1,9 +1,12 @@
 {
   "id": "demo-uuid-gen",
   "name": "UUID 生成器",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "快速生成随机 UUID v4 / 无横杠 UUID / 大写 UUID / 短随机 ID（支持输入数量批量生成）",
   "author": "kevinh458",
+  "badge": "WASM",
+  "min_rtools": ">=0.2.3",
+  "permissions": [],
   "keywords": ["uuid", "guid", "随机id", "id"],
   "features": [
     {
@@ -12,5 +15,5 @@
       "cmds": ["uuid", "guid", "随机id"]
     }
   ],
-  "entry": "demo-uuid-gen.exe"
+  "entry": "demo-uuid-gen.wasm"
 }

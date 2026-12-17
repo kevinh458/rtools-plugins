@@ -1,15 +1,18 @@
 [package]
 name = "remote-desktop"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 
+[lib]
+crate-type = ["cdylib"]
+
 [dependencies]
-rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk", default-features = false, features = ["panel"] }
+rtools-plugin-sdk = { path = "../../crates/rtools-plugin-sdk", default-features = false, features = ["wasm-db", "wasm-exec"] }
 serde = { version = "1", features = ["derive"] }
 
 [profile.release]
 opt-level = "z"
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 strip = true
 panic = "abort"

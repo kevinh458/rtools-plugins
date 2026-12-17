@@ -10,6 +10,9 @@ window = ["dep:cpui", "dep:cpui-desktop"]
 panel = []
 wasm = ["panel"]
 wasm-db = ["wasm"]
+wasm-exec = ["wasm"]
+wasm-fs = ["wasm"]
+wasm-process = ["wasm"]
 
 [dependencies]
 cpui = { version = "0.3.0", optional = true }

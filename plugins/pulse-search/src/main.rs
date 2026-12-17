@@ -1174,6 +1174,7 @@ impl PanelApp for PulseSearchPlugin {
                 "Ctrl+Enter".into(),
                 "Enter".into(),
             ],
+            refresh_ms: None,
             root: col(NodeStyle::default().fill(), root_children),
         }
     }

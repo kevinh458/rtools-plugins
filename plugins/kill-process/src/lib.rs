@@ -1,123 +1,42 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
+use rtools_plugin_sdk::export_wasm_panel_plugin;
 use rtools_plugin_sdk::panel::{
-    AlignMode, ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView, PanelWaker,
-    col, row, run_panel_plugin, sep, spacer,
+    AlignMode, ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer,
 };
-use rtools_plugin_sdk::win_util::{self, CREATE_NO_WINDOW};
-use std::os::windows::process::CommandExt;
-use std::process::Command;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+use rtools_plugin_sdk::wasm::{
+    ProcessInfo, WasmPanelApp, WasmPanelHost, host_exec, host_list_processes,
+};
 
-#[derive(Debug, Clone)]
-struct ProcRow {
-    pid: u32,
-    name: String,
-    memory_mb: f64,
-    cpu_percent: f32,
-    exe_path: String,
-}
-
-enum WorkerCmd {
-    Refresh(PanelWaker),
-}
-
-struct Snapshot {
-    rows: Vec<ProcRow>,
-    total_mem_gb: f64,
-}
-
+#[derive(Default)]
 struct KillProcessPlugin {
-    cmd_tx: Sender<WorkerCmd>,
-    snap_rx: Receiver<Snapshot>,
-    rows: Vec<ProcRow>,
+    rows: Vec<ProcessInfo>,
     query: String,
     sort_by: usize,
-    last_refresh: Instant,
-    refreshing: bool,
     total_mem_gb: f64,
 }
 
 impl KillProcessPlugin {
-    fn new() -> Self {
-        let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCmd>();
-        let (snap_tx, snap_rx) = mpsc::channel::<Snapshot>();
-
-        std::thread::spawn(move || {
-            let mut sys = System::new();
-            while let Ok(WorkerCmd::Refresh(mut latest_waker)) = cmd_rx.recv() {
-                while let Ok(WorkerCmd::Refresh(w)) = cmd_rx.try_recv() {
-                    latest_waker = w;
-                }
-                sys.refresh_processes_specifics(
-                    ProcessesToUpdate::All,
-                    true,
-                    ProcessRefreshKind::everything(),
-                );
-                let mut list = Vec::with_capacity(sys.processes().len());
-                let mut mem_sum = 0u64;
-                for (pid, proc_) in sys.processes() {
-                    let mem = proc_.memory();
-                    mem_sum += mem;
-                    list.push(ProcRow {
-                        pid: pid.as_u32(),
-                        name: proc_.name().to_string_lossy().into_owned(),
-                        memory_mb: mem as f64 / (1024.0 * 1024.0),
-                        cpu_percent: proc_.cpu_usage(),
-                        exe_path: proc_
-                            .exe()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .unwrap_or_default(),
-                    });
-                }
-                let _ = snap_tx.send(Snapshot {
-                    rows: list,
-                    total_mem_gb: mem_sum as f64 / (1024.0 * 1024.0 * 1024.0),
-                });
-                latest_waker.wake();
-            }
-        });
-
-        Self {
-            cmd_tx,
-            snap_rx,
-            rows: Vec::new(),
-            query: String::new(),
-            sort_by: 0,
-            last_refresh: Instant::now() - Duration::from_secs(10),
-            refreshing: false,
-            total_mem_gb: 0.0,
+    fn refresh_now(&mut self) {
+        if let Some(snap) = host_list_processes() {
+            self.rows = snap.rows;
+            self.total_mem_gb = snap.total_mem_gb;
         }
     }
 
-    fn request_refresh(&mut self, host: &PanelHost) {
-        self.last_refresh = Instant::now();
-        self.refreshing = true;
-        let _ = self.cmd_tx.send(WorkerCmd::Refresh(host.waker()));
-    }
-
-    fn kill_pid(&mut self, pid: u32, tree: bool, name: &str, host: &PanelHost) {
+    fn kill_pid(&mut self, pid: u32, tree: bool, name: &str, host: &mut WasmPanelHost) {
+        let pid_str = pid.to_string();
         let mut args = vec!["/F"];
         if tree {
             args.push("/T");
         }
-        let pid_str = pid.to_string();
         args.extend(["/PID", &pid_str]);
 
-        let ok = Command::new("taskkill.exe")
-            .args(&args)
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .is_ok_and(|s| s.success());
-
+        let ok = host_exec("taskkill.exe", &args, false).is_ok_and(|r| r.ok);
         if ok {
             host.toast(format!(
                 "已{}结束进程 {name} (PID {pid})",
                 if tree { "强制(含子进程)" } else { "" }
             ));
-            self.request_refresh(host);
+            self.refresh_now();
         } else {
             host.toast(format!(
                 "结束进程 {name} (PID {pid}) 失败（可能需要管理员权限）"
@@ -126,17 +45,17 @@ impl KillProcessPlugin {
     }
 }
 
-impl PanelApp for KillProcessPlugin {
-    fn on_enter(&mut self, query: &str, _dark_mode: bool, host: &PanelHost) {
+impl WasmPanelApp for KillProcessPlugin {
+    fn on_enter(&mut self, query: &str, _dark_mode: bool, _host: &mut WasmPanelHost) {
         self.query = query.trim().to_string();
-        self.request_refresh(host);
+        self.refresh_now();
     }
 
-    fn on_query_change(&mut self, query: &str, _host: &PanelHost) {
+    fn on_query_change(&mut self, query: &str, _host: &mut WasmPanelHost) {
         self.query = query.to_string();
     }
 
-    fn on_input_change(&mut self, id: &str, value: &str, _host: &PanelHost) -> bool {
+    fn on_input_change(&mut self, id: &str, value: &str, _host: &mut WasmPanelHost) -> bool {
         if id == "sort_by"
             && let Ok(v) = value.parse::<usize>()
         {
@@ -146,13 +65,12 @@ impl PanelApp for KillProcessPlugin {
         false
     }
 
-    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &mut WasmPanelHost) {
         match id {
-            "refresh" => self.request_refresh(host),
+            "refresh" => self.refresh_now(),
             "reveal" => {
-                if let Some(path) = value
-                    && win_util::reveal_in_explorer(path).is_ok()
-                {
+                if let Some(path) = value {
+                    host.reveal_path(path);
                     host.hide_window();
                 }
             }
@@ -168,22 +86,9 @@ impl PanelApp for KillProcessPlugin {
         }
     }
 
-    fn tick_interval(&self) -> Option<Duration> {
-        Some(Duration::from_secs(3))
-    }
-
-    fn poll(&mut self, host: &PanelHost) -> bool {
-        let mut changed = false;
-        while let Ok(snap) = self.snap_rx.try_recv() {
-            self.rows = snap.rows;
-            self.total_mem_gb = snap.total_mem_gb;
-            self.refreshing = false;
-            changed = true;
-        }
-        if !self.refreshing && self.last_refresh.elapsed() >= Duration::from_secs(3) {
-            self.request_refresh(host);
-        }
-        changed
+    fn on_tick(&mut self, _host: &mut WasmPanelHost) -> bool {
+        self.refresh_now();
+        true
     }
 
     fn view(&self) -> PanelView {
@@ -223,11 +128,7 @@ impl PanelApp for KillProcessPlugin {
                 },
                 PanelNode::Button {
                     id: "refresh".into(),
-                    label: if self.refreshing {
-                        "刷新中…".into()
-                    } else {
-                        "立即刷新".into()
-                    },
+                    label: "立即刷新".into(),
                     value: None,
                     variant: ButtonVariant::Outline,
                     small: true,
@@ -261,7 +162,7 @@ impl PanelApp for KillProcessPlugin {
         );
 
         let q = self.query.trim().to_lowercase();
-        let mut filtered: Vec<&ProcRow> = self
+        let mut filtered: Vec<&ProcessInfo> = self
             .rows
             .iter()
             .filter(|r| {
@@ -285,11 +186,7 @@ impl PanelApp for KillProcessPlugin {
             col(
                 NodeStyle::default().fill().p(32.0).items_center(),
                 vec![PanelNode::Text {
-                    text: if self.refreshing {
-                        "正在后台读取系统进程列表…".into()
-                    } else {
-                        "未找到匹配的运行中进程".into()
-                    },
+                    text: "未找到匹配的运行中进程".into(),
                     sm: false,
                     semibold: false,
                     medium: false,
@@ -305,6 +202,7 @@ impl PanelApp for KillProcessPlugin {
         } else {
             let items = filtered
                 .into_iter()
+                .take(200)
                 .enumerate()
                 .map(|(i, r)| {
                     let bg = if i % 2 == 1 { "zebra" } else { "background" };
@@ -455,11 +353,10 @@ impl PanelApp for KillProcessPlugin {
                 .into(),
             preferred_height: Some(580.0),
             capture_keys: Vec::new(),
+            refresh_ms: Some(3000),
             root: col(NodeStyle::default().fill(), vec![toolbar, sep(), body]),
         }
     }
 }
 
-fn main() {
-    run_panel_plugin(KillProcessPlugin::new());
-}
+export_wasm_panel_plugin!(KillProcessPlugin);

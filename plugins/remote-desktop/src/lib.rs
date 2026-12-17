@@ -1,14 +1,11 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-use rtools_plugin_sdk::db::PluginDb;
+use rtools_plugin_sdk::export_wasm_panel_plugin;
 use rtools_plugin_sdk::panel::{
-    ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView, col, row,
-    run_panel_plugin, sep, spacer,
+    ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer,
 };
-use rtools_plugin_sdk::win_util::CREATE_NO_WINDOW;
+use rtools_plugin_sdk::wasm::{
+    WasmPanelApp, WasmPanelHost, host_db_load_or_default, host_db_save, host_exec, host_now_millis,
+};
 use serde::{Deserialize, Serialize};
-use std::os::windows::process::CommandExt;
-use std::process::Command;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct RemoteHost {
@@ -46,10 +43,9 @@ struct RemoteDesktopPlugin {
     form: EditForm,
 }
 
-impl RemoteDesktopPlugin {
-    fn new() -> Self {
-        let db = PluginDb::new("remote-desktop");
-        let store: RemoteStore = db.load_or_migrate("hosts", "remote_desktop.json");
+impl Default for RemoteDesktopPlugin {
+    fn default() -> Self {
+        let store: RemoteStore = host_db_load_or_default("hosts");
         Self {
             store,
             search: String::new(),
@@ -61,10 +57,11 @@ impl RemoteDesktopPlugin {
             form: EditForm::default(),
         }
     }
+}
 
+impl RemoteDesktopPlugin {
     fn save(&self) -> Result<(), String> {
-        let db = PluginDb::new("remote-desktop");
-        db.set_item("hosts", &self.store)
+        host_db_save("hosts", &self.store)
     }
 
     fn open_add(&mut self) {
@@ -88,7 +85,7 @@ impl RemoteDesktopPlugin {
         }
     }
 
-    fn submit_form(&mut self, host: &PanelHost) {
+    fn submit_form(&mut self, host: &mut WasmPanelHost) {
         let code = self.form.code.trim().to_string();
         let address = self.form.address.trim().to_string();
         if code.is_empty() || address.is_empty() {
@@ -97,13 +94,7 @@ impl RemoteDesktopPlugin {
         }
 
         let item = RemoteHost {
-            id: format!(
-                "rdp_{}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis())
-                    .unwrap_or(0)
-            ),
+            id: format!("rdp_{}", host_now_millis()),
             code,
             address,
             username: self.form.username.trim().to_string(),
@@ -128,7 +119,7 @@ impl RemoteDesktopPlugin {
         }
     }
 
-    fn connect_host(&self, entry: &RemoteHost, host: &PanelHost) {
+    fn connect_host(&self, entry: &RemoteHost, host: &mut WasmPanelHost) {
         let addr = entry.address.trim();
         if addr.is_empty() {
             host.toast("地址为空，无法连接");
@@ -137,31 +128,30 @@ impl RemoteDesktopPlugin {
 
         let host_only = addr.split(':').next().unwrap_or(addr);
         if !entry.username.trim().is_empty() {
-            let mut cmd = Command::new("cmdkey.exe");
-            cmd.arg(format!("/generic:TERMSRV/{host_only}"))
-                .arg(format!("/user:{}", entry.username.trim()));
-            if !entry.password.is_empty() {
-                cmd.arg(format!("/pass:{}", entry.password));
+            let generic = format!("/generic:TERMSRV/{host_only}");
+            let user = format!("/user:{}", entry.username.trim());
+            let pass = format!("/pass:{}", entry.password);
+            if entry.password.is_empty() {
+                let _ = host_exec("cmdkey.exe", &[&generic, &user], false);
+            } else {
+                let _ = host_exec("cmdkey.exe", &[&generic, &user, &pass], false);
             }
-            let _ = cmd.creation_flags(CREATE_NO_WINDOW).output();
         }
 
-        match Command::new("mstsc.exe")
-            .arg(format!("/v:{addr}"))
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-        {
-            Ok(_) => {
+        let target = format!("/v:{addr}");
+        match host_exec("mstsc.exe", &[&target], true) {
+            Ok(res) if res.ok => {
                 host.toast(format!("正在连接 {} ({addr})", entry.code));
                 host.hide_window();
             }
+            Ok(res) => host.toast(format!("启动远程桌面失败: {}", res.stderr)),
             Err(e) => host.toast(format!("启动远程桌面失败: {e}")),
         }
     }
 }
 
-impl PanelApp for RemoteDesktopPlugin {
-    fn on_enter(&mut self, query: &str, dark_mode: bool, _host: &PanelHost) {
+impl WasmPanelApp for RemoteDesktopPlugin {
+    fn on_enter(&mut self, query: &str, dark_mode: bool, _host: &mut WasmPanelHost) {
         self.dark_mode = dark_mode;
         if !query.trim().is_empty() {
             self.search = query.trim().to_string();
@@ -169,11 +159,11 @@ impl PanelApp for RemoteDesktopPlugin {
         }
     }
 
-    fn on_theme_change(&mut self, dark_mode: bool, _host: &PanelHost) {
+    fn on_theme_change(&mut self, dark_mode: bool, _host: &mut WasmPanelHost) {
         self.dark_mode = dark_mode;
     }
 
-    fn on_input_change(&mut self, id: &str, value: &str, _host: &PanelHost) -> bool {
+    fn on_input_change(&mut self, id: &str, value: &str, _host: &mut WasmPanelHost) -> bool {
         match id {
             "search" => {
                 self.search = value.to_string();
@@ -203,7 +193,7 @@ impl PanelApp for RemoteDesktopPlugin {
         }
     }
 
-    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &mut WasmPanelHost) {
         match id {
             "toggle_pw" => self.show_password = !self.show_password,
             "toggle_theme" => {
@@ -715,11 +705,10 @@ impl PanelApp for RemoteDesktopPlugin {
             sub_input_placeholder: String::new(),
             preferred_height: Some(580.0),
             capture_keys: Vec::new(),
+            refresh_ms: None,
             root: col(NodeStyle::default().fill(), root_children),
         }
     }
 }
 
-fn main() {
-    run_panel_plugin(RemoteDesktopPlugin::new());
-}
+export_wasm_panel_plugin!(RemoteDesktopPlugin);

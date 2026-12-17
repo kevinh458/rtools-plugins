@@ -1,13 +1,12 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-use rtools_plugin_sdk::db::PluginDb;
+use rtools_plugin_sdk::export_wasm_panel_plugin;
 use rtools_plugin_sdk::panel::{
-    BadgeVariant, ButtonVariant, NodeStyle, PanelApp, PanelHost, PanelNode, PanelView, col, row,
-    run_panel_plugin, sep, spacer, vsep,
+    BadgeVariant, ButtonVariant, NodeStyle, PanelNode, PanelView, col, row, sep, spacer, vsep,
 };
-use rtools_plugin_sdk::win_util;
+use rtools_plugin_sdk::wasm::{
+    WasmPanelApp, WasmPanelHost, host_db_load_or_default, host_db_save, host_exec,
+    host_fs_read_text, host_fs_write_elevated,
+};
 use serde::{Deserialize, Serialize};
-use std::sync::mpsc::{self, Receiver, Sender};
 
 const SYSTEM_HOSTS_PATH: &str = r"C:\Windows\System32\drivers\etc\hosts";
 const MARKER_START: &str = "# >>> cpui-tools managed hosts START >>>";
@@ -51,19 +50,15 @@ struct HostsPlugin {
     new_profile_name: String,
     new_name_rev: u64,
     content_rev: u64,
+    sys_rev: u64,
     adding: bool,
-    applying: bool,
     status_msg: String,
-    apply_tx: Sender<Result<(usize, String), String>>,
-    apply_rx: Receiver<Result<(usize, String), String>>,
 }
 
-impl HostsPlugin {
-    fn new() -> Self {
-        let db = PluginDb::new("hosts-switcher");
-        let store: HostsStore = db.load_or_migrate("profiles", "hosts_profiles.json");
+impl Default for HostsPlugin {
+    fn default() -> Self {
+        let store: HostsStore = host_db_load_or_default("profiles");
         let system_hosts_cache = read_system_hosts();
-        let (apply_tx, apply_rx) = mpsc::channel();
         Self {
             store,
             selected: None,
@@ -71,27 +66,24 @@ impl HostsPlugin {
             new_profile_name: String::new(),
             new_name_rev: 1,
             content_rev: 1,
+            sys_rev: 1,
             adding: false,
-            applying: false,
             status_msg: format!("系统 Hosts: {SYSTEM_HOSTS_PATH}"),
-            apply_tx,
-            apply_rx,
         }
     }
+}
 
+impl HostsPlugin {
     fn save_profiles(&self) {
-        let db = PluginDb::new("hosts-switcher");
-        let _ = db.set_item("profiles", &self.store);
+        let _ = host_db_save("profiles", &self.store);
     }
 
     fn reload_system_hosts(&mut self) {
         self.system_hosts_cache = read_system_hosts();
+        self.sys_rev += 1;
     }
 
-    fn apply_to_system(&mut self, host: &PanelHost) {
-        if self.applying {
-            return;
-        }
+    fn apply_to_system(&mut self, host: &mut WasmPanelHost) {
         self.save_profiles();
         let current = read_system_hosts();
         let base = strip_managed_block(&current);
@@ -117,48 +109,28 @@ impl HostsPlugin {
         merged.push_str(MARKER_END);
         merged.push_str("\r\n");
 
-        self.applying = true;
-        self.status_msg = "正在写入系统 Hosts 并刷新 DNS…".to_string();
-        let tx = self.apply_tx.clone();
-        let waker = host.waker();
-        std::thread::spawn(move || {
-            let res = win_util::write_file_elevated(SYSTEM_HOSTS_PATH, &merged).map(|()| {
-                let _ = win_util::flush_dns();
-                (active_count, read_system_hosts())
-            });
-            let _ = tx.send(res);
-            waker.wake();
-        });
+        // Runs on RTools' dedicated background WASM worker thread so UAC prompts never block UI.
+        match host_fs_write_elevated(SYSTEM_HOSTS_PATH, &merged, true) {
+            Ok(()) => {
+                self.reload_system_hosts();
+                self.status_msg =
+                    format!("✓ 已应用 {active_count} 个启用的 Hosts 方案并刷新 DNS");
+                host.toast(self.status_msg.clone());
+            }
+            Err(e) => {
+                self.status_msg = format!("✗ 应用失败: {e}");
+                host.toast(self.status_msg.clone());
+            }
+        }
     }
 }
 
-impl PanelApp for HostsPlugin {
-    fn on_enter(&mut self, _query: &str, _dark_mode: bool, _host: &PanelHost) {
+impl WasmPanelApp for HostsPlugin {
+    fn on_enter(&mut self, _query: &str, _dark_mode: bool, _host: &mut WasmPanelHost) {
         self.reload_system_hosts();
     }
 
-    fn poll(&mut self, host: &PanelHost) -> bool {
-        let mut changed = false;
-        while let Ok(res) = self.apply_rx.try_recv() {
-            self.applying = false;
-            changed = true;
-            match res {
-                Ok((active_count, latest_sys)) => {
-                    self.system_hosts_cache = latest_sys;
-                    self.status_msg =
-                        format!("✓ 已应用 {active_count} 个启用的 Hosts 方案并刷新 DNS");
-                    host.toast(self.status_msg.clone());
-                }
-                Err(e) => {
-                    self.status_msg = format!("✗ 应用失败: {e}");
-                    host.toast(self.status_msg.clone());
-                }
-            }
-        }
-        changed
-    }
-
-    fn on_input_change(&mut self, id: &str, value: &str, _host: &PanelHost) -> bool {
+    fn on_input_change(&mut self, id: &str, value: &str, _host: &mut WasmPanelHost) -> bool {
         match id {
             "new_profile_name" => {
                 self.new_profile_name = value.to_string();
@@ -176,10 +148,11 @@ impl PanelApp for HostsPlugin {
         }
     }
 
-    fn on_action(&mut self, id: &str, value: Option<&str>, host: &PanelHost) {
+    fn on_action(&mut self, id: &str, value: Option<&str>, host: &mut WasmPanelHost) {
         match id {
-            "flush_dns" => match win_util::flush_dns() {
-                Ok(msg) => host.toast(msg),
+            "flush_dns" => match host_exec("ipconfig.exe", &["/flushdns"], false) {
+                Ok(r) if r.ok => host.toast("DNS 缓存已刷新"),
+                Ok(r) => host.toast(format!("刷新 DNS 失败: {}", r.stderr)),
                 Err(e) => host.toast(e),
             },
             "reload_sys" => {
@@ -261,7 +234,6 @@ impl PanelApp for HostsPlugin {
     }
 
     fn view(&self) -> PanelView {
-        // Top toolbar
         let toolbar = row(
             NodeStyle::default()
                 .w_fill()
@@ -315,11 +287,7 @@ impl PanelApp for HostsPlugin {
                 },
                 PanelNode::Button {
                     id: "apply_sys".into(),
-                    label: if self.applying {
-                        "正在应用…".into()
-                    } else {
-                        "✓ 应用到系统 Hosts".into()
-                    },
+                    label: "✓ 应用到系统 Hosts".into(),
                     value: None,
                     variant: ButtonVariant::Primary,
                     small: true,
@@ -329,12 +297,11 @@ impl PanelApp for HostsPlugin {
                     bg: None,
                     hover_bg: None,
                     text_color: None,
-                    disabled: self.applying,
+                    disabled: false,
                 },
             ],
         );
 
-        // Left sidebar
         let mut sidebar_children = vec![
             PanelNode::Button {
                 id: "select_sys".into(),
@@ -478,7 +445,6 @@ impl PanelApp for HostsPlugin {
             sidebar_children,
         );
 
-        // Right editor pane
         let editor_children = match self.selected {
             Some(idx) if idx < self.store.profiles.len() => {
                 let p = &self.store.profiles[idx];
@@ -558,7 +524,7 @@ impl PanelApp for HostsPlugin {
                 PanelNode::TextArea {
                     id: "sys_hosts_ro".into(),
                     value: self.system_hosts_cache.clone(),
-                    rev: 0,
+                    rev: self.sys_rev,
                     placeholder: String::new(),
                     mono: true,
                     read_only: true,
@@ -570,7 +536,6 @@ impl PanelApp for HostsPlugin {
 
         let editor = col(NodeStyle::default().fill().p(10.0).gap(8.0), editor_children);
 
-        // Status footer
         let status_color = if self.status_msg.starts_with('✓') {
             Some("success".into())
         } else if self.status_msg.starts_with('✗') {
@@ -604,6 +569,7 @@ impl PanelApp for HostsPlugin {
             sub_input_placeholder: String::new(),
             preferred_height: Some(580.0),
             capture_keys: Vec::new(),
+            refresh_ms: None,
             root: col(
                 NodeStyle::default().fill(),
                 vec![
@@ -619,7 +585,7 @@ impl PanelApp for HostsPlugin {
 }
 
 fn read_system_hosts() -> String {
-    std::fs::read_to_string(SYSTEM_HOSTS_PATH)
+    host_fs_read_text(SYSTEM_HOSTS_PATH)
         .unwrap_or_else(|e| format!("# 无法读取系统 Hosts: {e}"))
 }
 
@@ -642,6 +608,4 @@ fn strip_managed_block(content: &str) -> String {
     content.to_string()
 }
 
-fn main() {
-    run_panel_plugin(HostsPlugin::new());
-}
+export_wasm_panel_plugin!(HostsPlugin);

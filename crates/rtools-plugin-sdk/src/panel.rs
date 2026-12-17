@@ -326,6 +326,8 @@ pub struct PanelView {
     pub preferred_height: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capture_keys: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_ms: Option<u64>,
     pub root: PanelNode,
 }
 
@@ -398,6 +400,7 @@ pub enum HostToPanelMsg {
     ThemeChange {
         dark_mode: bool,
     },
+    Tick,
     Exit,
     #[serde(other)]
     Unknown,
@@ -702,7 +705,7 @@ mod native_runner {
                         HostToPanelMsg::Exit => {
                             *should_exit = true;
                         }
-                        HostToPanelMsg::Unknown => {}
+                        HostToPanelMsg::Tick | HostToPanelMsg::Unknown => {}
                     },
                     LoopSignal::Wake => {
                         if app.poll(&host) {
