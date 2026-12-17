@@ -4,13 +4,13 @@
     {
       "id": "demo-uuid-gen",
       "name": "UUID 生成器",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "快速生成随机 UUID v4 / 无横杠 UUID / 大写 UUID / 短随机 ID（支持输入数量批量生成）",
       "author": "kevinh458",
-      "badge": "",
+      "badge": "WASM",
       "icon": "",
       "mode": "",
-      "min_rtools": "",
+      "min_rtools": ">=0.2.3",
       "permissions": [],
       "keywords": [
         "uuid",
@@ -30,22 +30,26 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.0/demo-uuid-gen.exe",
-      "sha256": "0fe23c6bc7a565c88179493e5956adae2823cc8693a5822dcf3d5b1ce1d98c48",
-      "size_kb": 293,
-      "updated_at": "2026-12-17T06:12:09Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.1/demo-uuid-gen.wasm",
+      "sha256": "588ef3e5b1ed3532b801db35251a9f2be3e18561702a142a2b74430be136815a",
+      "size_kb": 84,
+      "updated_at": "2026-12-17T06:36:01Z"
     },
     {
       "id": "hosts-switcher",
       "name": "Hosts 切换",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "多方案切换 Windows Hosts 文件，自动 UAC 提权写入并刷新 DNS",
       "author": "kevinh458",
       "badge": "网络工具",
       "icon": "",
       "mode": "panel",
-      "min_rtools": "",
-      "permissions": [],
+      "min_rtools": ">=0.2.4",
+      "permissions": [
+        "db",
+        "fs",
+        "exec"
+      ],
       "keywords": [
         "hosts",
         "host",
@@ -70,10 +74,11 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.1/hosts-switcher.exe",
-      "sha256": "13bd27c1b896714a457468a1a597438fdf85a8e4de67a8b0fcd005483e2eb517",
-      "size_kb": 533,
-      "updated_at": "2026-12-17T06:12:04Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.2/hosts-switcher.wasm",
+      "sha256": "94fbdeca199e9b3508f9a6d6adea0302425cb0e8a8bd0607545002ab8a8bf3c1",
+      "size_kb": 156,
+      "updated_at": "2026-12-17T06:35:48Z",
+      "panel_protocol": 1
     },
     {
       "id": "json-editor",
@@ -111,21 +116,24 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/json-editor-v1.0.0/json-editor.exe",
-      "sha256": "b08c51a2caaa875e89808d4fe7454f689df41dd5edcb3b14bff1e60753ab7013",
+      "sha256": "1e49a9ae3c64241248228d1652a3b508ea161c46b15a0544b53370c9aedab4ba",
       "size_kb": 3287,
-      "updated_at": "2026-12-17T06:12:40Z"
+      "updated_at": "2026-12-17T06:36:30Z"
     },
     {
       "id": "kill-process",
       "name": "关闭进程",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "后台无卡顿搜索系统进程、查看内存/CPU 占用并一键结束进程或进程树",
       "author": "kevinh458",
       "badge": "系统管理",
       "icon": "",
       "mode": "panel",
-      "min_rtools": "",
-      "permissions": [],
+      "min_rtools": ">=0.2.4",
+      "permissions": [
+        "process",
+        "exec"
+      ],
       "keywords": [
         "kill",
         "process",
@@ -150,10 +158,11 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.1/kill-process.exe",
-      "sha256": "1ec22a4945f5e4836fa3e10d72b9559bb111de12a3643077d0000f13c741b922",
-      "size_kb": 541,
-      "updated_at": "2026-12-17T06:12:17Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.2/kill-process.wasm",
+      "sha256": "df97f2b057070d9fd12f078703a87eea7c4f3193b7729390a7e2447ebf7676df",
+      "size_kb": 184,
+      "updated_at": "2026-12-17T06:36:04Z",
+      "panel_protocol": 1
     },
     {
       "id": "pulse-search",
@@ -191,21 +200,24 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.1/pulse-search.exe",
-      "sha256": "a92d02778bf1015cd91ed05c8835ff54f1b1b67a0e5f99805005c90c48e1428d",
+      "sha256": "ea85f4457c6f642abb8048e1e2067df295669e48bc744d08a2004fd451605cf0",
       "size_kb": 599,
-      "updated_at": "2026-12-17T06:12:06Z"
+      "updated_at": "2026-12-17T06:35:55Z"
     },
     {
       "id": "remote-desktop",
       "name": "远程桌面管理 (RemoteLI)",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "管理并一键免密连接 Windows RDP 远程桌面服务器",
       "author": "kevinh458",
       "badge": "远程桌面",
       "icon": "",
       "mode": "panel",
-      "min_rtools": "",
-      "permissions": [],
+      "min_rtools": ">=0.2.4",
+      "permissions": [
+        "db",
+        "exec"
+      ],
       "keywords": [
         "remote",
         "remoteli",
@@ -232,10 +244,11 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.1/remote-desktop.exe",
-      "sha256": "ab97a3fa34db0056899f57cb0bc77943768e91aae8e94c98cb9f9b2c623b6ca8",
-      "size_kb": 536,
-      "updated_at": "2026-12-17T06:12:11Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.2/remote-desktop.wasm",
+      "sha256": "2a8b821739acc16bf1d8e858ffbd12cdc2bbc9d7ab8ede632553ccd90cc6684f",
+      "size_kb": 164,
+      "updated_at": "2026-12-17T06:35:59Z",
+      "panel_protocol": 1
     },
     {
       "id": "screen-recorder",
@@ -274,9 +287,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/screen-recorder-v1.0.0/screen-recorder.exe",
-      "sha256": "68e9ce55b43d05f9561536aa8a05ca3e4375077dd7638d45c8ceffeec604d959",
+      "sha256": "eb810b882268c02aed41abe4f54fb48c09a89388b4587d94f5b3864f16ed8ea9",
       "size_kb": 4630,
-      "updated_at": "2026-12-17T06:12:54Z"
+      "updated_at": "2026-12-17T06:36:38Z"
     },
     {
       "id": "wasm-demo",
@@ -311,9 +324,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/wasm-demo-v1.0.0/wasm-demo.wasm",
-      "sha256": "cd00f81ca39ccd59411bf279911a21996ff64888b0a1db876972b5860b0314a1",
+      "sha256": "a1381ec2e5aca6b20d513894a13f4a00663549e51ea7000ce3717ff9ee33313d",
       "size_kb": 119,
-      "updated_at": "2026-12-17T06:12:13Z",
+      "updated_at": "2026-12-17T06:35:48Z",
       "panel_protocol": 1
     }
   ]
