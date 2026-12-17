@@ -10,6 +10,8 @@
       "badge": "",
       "icon": "",
       "mode": "",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "uuid",
         "guid",
@@ -29,9 +31,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.0/demo-uuid-gen.exe",
-      "sha256": "dc3f7271312bd564d9d927bdd42e24fc46dbd35e74c84dd94a7a95e93ca184ca",
+      "sha256": "0fe23c6bc7a565c88179493e5956adae2823cc8693a5822dcf3d5b1ce1d98c48",
       "size_kb": 293,
-      "updated_at": "2026-12-17T05:42:07Z"
+      "updated_at": "2026-12-17T06:12:09Z"
     },
     {
       "id": "hosts-switcher",
@@ -42,6 +44,8 @@
       "badge": "网络工具",
       "icon": "",
       "mode": "panel",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "hosts",
         "host",
@@ -67,9 +71,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.1/hosts-switcher.exe",
-      "sha256": "688e1e675f7707defae6cf607ea489c49368621307977db21c61d265a049588a",
+      "sha256": "13bd27c1b896714a457468a1a597438fdf85a8e4de67a8b0fcd005483e2eb517",
       "size_kb": 533,
-      "updated_at": "2026-12-17T05:42:12Z"
+      "updated_at": "2026-12-17T06:12:04Z"
     },
     {
       "id": "json-editor",
@@ -80,6 +84,8 @@
       "badge": "开发工具",
       "icon": "",
       "mode": "window",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "json",
         "json编辑器",
@@ -105,9 +111,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/json-editor-v1.0.0/json-editor.exe",
-      "sha256": "43364e4f24b44bd687dd03033e8470e9a912dfd3671fa5d8830ef8f30ac8f08b",
+      "sha256": "b08c51a2caaa875e89808d4fe7454f689df41dd5edcb3b14bff1e60753ab7013",
       "size_kb": 3287,
-      "updated_at": "2026-12-17T05:42:44Z"
+      "updated_at": "2026-12-17T06:12:40Z"
     },
     {
       "id": "kill-process",
@@ -118,6 +124,8 @@
       "badge": "系统管理",
       "icon": "",
       "mode": "panel",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "kill",
         "process",
@@ -143,9 +151,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.1/kill-process.exe",
-      "sha256": "8970cb595daa6724b80009a09925f134582d3a7a8e4a30f7a675a299a02ab0a3",
+      "sha256": "1ec22a4945f5e4836fa3e10d72b9559bb111de12a3643077d0000f13c741b922",
       "size_kb": 541,
-      "updated_at": "2026-12-17T05:42:20Z"
+      "updated_at": "2026-12-17T06:12:17Z"
     },
     {
       "id": "pulse-search",
@@ -156,6 +164,8 @@
       "badge": "全盘搜索",
       "icon": "",
       "mode": "panel",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "ps",
         "pulse",
@@ -181,9 +191,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.1/pulse-search.exe",
-      "sha256": "18115fb92c0f74cae0c4dc4b8afc336897ae5fde3b744f1d0b41bb87c2e98559",
+      "sha256": "a92d02778bf1015cd91ed05c8835ff54f1b1b67a0e5f99805005c90c48e1428d",
       "size_kb": 599,
-      "updated_at": "2026-12-17T05:42:19Z"
+      "updated_at": "2026-12-17T06:12:06Z"
     },
     {
       "id": "remote-desktop",
@@ -194,6 +204,8 @@
       "badge": "远程桌面",
       "icon": "",
       "mode": "panel",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "remote",
         "remoteli",
@@ -221,9 +233,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.1/remote-desktop.exe",
-      "sha256": "be6a8f6b2c79d71d39c5b100eb631a1084683295c90bb775111b0bb0bc47ec26",
+      "sha256": "ab97a3fa34db0056899f57cb0bc77943768e91aae8e94c98cb9f9b2c623b6ca8",
       "size_kb": 536,
-      "updated_at": "2026-12-17T05:42:18Z"
+      "updated_at": "2026-12-17T06:12:11Z"
     },
     {
       "id": "screen-recorder",
@@ -234,6 +246,8 @@
       "badge": "效率工具",
       "icon": "",
       "mode": "window",
+      "min_rtools": "",
+      "permissions": [],
       "keywords": [
         "record",
         "screen",
@@ -260,9 +274,47 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/screen-recorder-v1.0.0/screen-recorder.exe",
-      "sha256": "c599369dc6abdfe8a698e85e4e872cb5fbb8baffc5776b48c3f421dfe1273e9b",
+      "sha256": "68e9ce55b43d05f9561536aa8a05ca3e4375077dd7638d45c8ceffeec604d959",
       "size_kb": 4630,
-      "updated_at": "2026-12-17T05:42:30Z"
+      "updated_at": "2026-12-17T06:12:54Z"
+    },
+    {
+      "id": "wasm-demo",
+      "name": "WASM 编码与 UUID 工具箱",
+      "version": "1.0.0",
+      "description": "运行在零权限 WASM 沙箱中的轻量编码工具箱：UUID v4 生成、Base64 编解码、URL 编解码（宿主原生 CPUI 渲染）",
+      "author": "kevinh458",
+      "badge": "WASM 沙箱",
+      "icon": "",
+      "mode": "panel",
+      "min_rtools": ">=0.2.3",
+      "permissions": [],
+      "keywords": [
+        "wasm",
+        "uuid",
+        "base64",
+        "urlencode",
+        "编码",
+        "解码"
+      ],
+      "matchers": [],
+      "features": [
+        {
+          "code": "wasm_demo",
+          "explain": "零权限 WASM 沙箱：UUID 生成 / Base64 / URL 编解码",
+          "cmds": [
+            "wasm",
+            "base64",
+            "urlencode",
+            "编码"
+          ]
+        }
+      ],
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/wasm-demo-v1.0.0/wasm-demo.wasm",
+      "sha256": "cd00f81ca39ccd59411bf279911a21996ff64888b0a1db876972b5860b0314a1",
+      "size_kb": 119,
+      "updated_at": "2026-12-17T06:12:13Z",
+      "panel_protocol": 1
     }
   ]
 }
