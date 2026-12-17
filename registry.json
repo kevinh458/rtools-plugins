@@ -4,7 +4,7 @@
     {
       "id": "demo-uuid-gen",
       "name": "UUID 生成器",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "快速生成随机 UUID v4 / 无横杠 UUID / 大写 UUID / 短随机 ID（支持输入数量批量生成）",
       "author": "kevinh458",
       "badge": "WASM",
@@ -30,15 +30,15 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.1/demo-uuid-gen.wasm",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.2/demo-uuid-gen.wasm",
       "sha256": "588ef3e5b1ed3532b801db35251a9f2be3e18561702a142a2b74430be136815a",
       "size_kb": 84,
-      "updated_at": "2026-12-17T09:11:46Z"
+      "updated_at": "2026-12-17T09:21:26Z"
     },
     {
       "id": "dev-toolbox",
       "name": "DevBox 开发工具箱",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "离线开发常用工具箱：二维码生成与解码、雪花 ID、哈希、Base64/URL/Hex/ASCII/Unicode、对称加密、JWT、时间戳、正则、文本对比、JSON、进制、变量命名、汉字转拼音、单位换算、IP 子网、原码补码、Crontab 与 SQL 参数填充",
       "author": "kevinh458",
       "badge": "开发工具",
@@ -131,16 +131,16 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/dev-toolbox-v1.0.2/dev-toolbox.wasm",
-      "sha256": "bf142b9a150f87c37532306b1373528b768b394c620265ca5283c8a0c1196751",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/dev-toolbox-v1.0.3/dev-toolbox.wasm",
+      "sha256": "f07d405bfbf3a2b114acb7d0aacabdb5439ff7374176a00bd5f5a0d006dd5289",
       "size_kb": 2242,
-      "updated_at": "2026-12-17T09:12:44Z",
+      "updated_at": "2026-12-17T09:21:47Z",
       "panel_protocol": 1
     },
     {
       "id": "hosts-switcher",
       "name": "Hosts 切换",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "多方案切换 Windows Hosts 文件，自动 UAC 提权写入并刷新 DNS",
       "author": "kevinh458",
       "badge": "网络工具",
@@ -176,16 +176,16 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.2/hosts-switcher.wasm",
-      "sha256": "eb9946ddee1d978744ddbefb56de8b6076020b79e05ab56e9a2e19296e6c36f0",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.3/hosts-switcher.wasm",
+      "sha256": "bad6d97b81d02a895723ffad3c89f0a8234d4ee98f60875c0cdd9fad8d07ff44",
       "size_kb": 156,
-      "updated_at": "2026-12-17T09:11:53Z",
+      "updated_at": "2026-12-17T09:21:27Z",
       "panel_protocol": 1
     },
     {
       "id": "json-editor",
       "name": "JSON 编辑器",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "智能括号补全与回车自动缩进、行号折叠、括号匹配高亮、JS 过滤、树形视图、Diff 对比与代码生成",
       "author": "kevinh458",
       "badge": "开发工具",
@@ -217,15 +217,15 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/json-editor-v1.0.0/json-editor.exe",
-      "sha256": "5f97bf80b151d3e45c6693a0ae1e676589eecc2b2938611d0726c5131378dc6e",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/json-editor-v1.0.1/json-editor.exe",
+      "sha256": "7945c7bba95a47e33521e3137760b1f8c0ff8a19bbe9e91f2ca8b2d5000ca921",
       "size_kb": 3293,
-      "updated_at": "2026-12-17T09:12:42Z"
+      "updated_at": "2026-12-17T09:22:08Z"
     },
     {
       "id": "kill-process",
       "name": "关闭进程",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "后台无卡顿搜索系统进程、查看内存/CPU 占用并一键结束进程或进程树",
       "author": "kevinh458",
       "badge": "系统管理",
@@ -260,16 +260,16 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.2/kill-process.wasm",
-      "sha256": "df97f2b057070d9fd12f078703a87eea7c4f3193b7729390a7e2447ebf7676df",
-      "size_kb": 184,
-      "updated_at": "2026-12-17T09:11:44Z",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.3/kill-process.wasm",
+      "sha256": "2bf5aa2728b0c0ff14188e18fba87387da65a0e87cc179d2d332a0d90afbfe3b",
+      "size_kb": 185,
+      "updated_at": "2026-12-17T09:21:23Z",
       "panel_protocol": 1
     },
     {
       "id": "pulse-search",
       "name": "Pulse 全盘搜索",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "直连 PulseIndex 命名管道极速全盘搜索（退出自动断连释放内存）",
       "author": "kevinh458",
       "badge": "全盘搜索",
@@ -301,15 +301,15 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.1/pulse-search.exe",
-      "sha256": "760bdeae7bcc61e115108f556fdab3b1cd87ea380ed48d3a84cccbb7cab17739",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.2/pulse-search.exe",
+      "sha256": "566b96e59440ed7f631757d455790f4a3152eee76cae3332987368bc2bd82cd5",
       "size_kb": 599,
-      "updated_at": "2026-12-17T09:12:36Z"
+      "updated_at": "2026-12-17T09:21:34Z"
     },
     {
       "id": "remote-desktop",
       "name": "远程桌面管理 (RemoteLI)",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "description": "管理并一键免密连接 Windows RDP 远程桌面服务器",
       "author": "kevinh458",
       "badge": "远程桌面",
@@ -346,16 +346,16 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.2/remote-desktop.wasm",
-      "sha256": "2a8b821739acc16bf1d8e858ffbd12cdc2bbc9d7ab8ede632553ccd90cc6684f",
-      "size_kb": 164,
-      "updated_at": "2026-12-17T09:11:51Z",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.3/remote-desktop.wasm",
+      "sha256": "0ba993bfc4dca2a7a2f0f9821e44f9b197c2b91d5b701c98fa538a6f9e14e923",
+      "size_kb": 165,
+      "updated_at": "2026-12-17T09:21:27Z",
       "panel_protocol": 1
     },
     {
       "id": "screen-recorder",
       "name": "录屏助手",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "全屏/窗口/框选区域录屏，支持扬声器(WASAPI)+麦克风双轨混音、FFmpeg 路径管理与一键极速下载",
       "author": "kevinh458",
       "badge": "效率工具",
@@ -388,15 +388,15 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/screen-recorder-v1.0.0/screen-recorder.exe",
-      "sha256": "8e245fc34aa40693270c8d4b9a8c7ce1ee6ca45a3f58c27e0e4ea4c50162950b",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/screen-recorder-v1.0.1/screen-recorder.exe",
+      "sha256": "06c183fe7c64f89f0dc6037631a97b8ba80d00fcf5df2a17d8e062fd73cd3134",
       "size_kb": 4635,
-      "updated_at": "2026-12-17T09:12:59Z"
+      "updated_at": "2026-12-17T09:22:13Z"
     },
     {
       "id": "secret-reader",
       "name": "摸鱼阅读",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "高隐蔽性上班摸鱼本地电子书阅读器：支持 TXT/EPUB/MOBI、真透明伪装悬浮窗、5 种鼠标快速隐藏、全局老板键与翻页热键、自动翻页、章节跳转与全文搜索跳转",
       "author": "kevinh458",
       "badge": "效率摸鱼",
@@ -501,15 +501,15 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/secret-reader-v1.0.1/secret-reader.exe",
-      "sha256": "9b88b635b506184a4b732b2999379692f4f7f810cde673c5409fe77f072b20ad",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/secret-reader-v1.0.2/secret-reader.exe",
+      "sha256": "05864d257944cb92afc82b63779e659952c08fed0da2c901a4323a8495159a20",
       "size_kb": 4742,
-      "updated_at": "2026-12-17T09:12:46Z"
+      "updated_at": "2026-12-17T09:23:21Z"
     },
     {
       "id": "wasm-demo",
       "name": "WASM 编码与 UUID 工具箱",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "运行在零权限 WASM 沙箱中的轻量编码工具箱：UUID v4 生成、Base64 编解码、URL 编解码（宿主原生 CPUI 渲染）",
       "author": "kevinh458",
       "badge": "WASM 沙箱",
@@ -538,10 +538,10 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/wasm-demo-v1.0.0/wasm-demo.wasm",
-      "sha256": "a1381ec2e5aca6b20d513894a13f4a00663549e51ea7000ce3717ff9ee33313d",
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/wasm-demo-v1.0.1/wasm-demo.wasm",
+      "sha256": "17f35d2dfe58ecb52ad324b30adee2d8a36aa60c8288a298411536def87ce429",
       "size_kb": 119,
-      "updated_at": "2026-12-17T09:11:55Z",
+      "updated_at": "2026-12-17T09:21:28Z",
       "panel_protocol": 1
     }
   ]
