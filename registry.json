@@ -8,6 +8,7 @@
       "description": "快速生成随机 UUID v4 / 无横杠 UUID / 大写 UUID / 短随机 ID（支持输入数量批量生成）",
       "author": "kevinh458",
       "badge": "",
+      "icon": "",
       "mode": "",
       "keywords": [
         "uuid",
@@ -28,18 +29,19 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.0/demo-uuid-gen.exe",
-      "sha256": "18aaa1352241f34ffe56a5c0acaf3056d118c2e856e313a358262140c41c647a",
+      "sha256": "dc3f7271312bd564d9d927bdd42e24fc46dbd35e74c84dd94a7a95e93ca184ca",
       "size_kb": 293,
-      "updated_at": "2026-12-17T04:33:38Z"
+      "updated_at": "2026-12-17T05:42:07Z"
     },
     {
       "id": "hosts-switcher",
       "name": "Hosts 切换",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "多方案切换 Windows Hosts 文件，自动 UAC 提权写入并刷新 DNS",
       "author": "kevinh458",
       "badge": "网络工具",
-      "mode": "window",
+      "icon": "",
+      "mode": "panel",
       "keywords": [
         "hosts",
         "host",
@@ -64,10 +66,10 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.0/hosts-switcher.exe",
-      "sha256": "25e6cc6d673ddea985991c8f08813651ab46f2627210454cb3c08a7dd9f5993b",
-      "size_kb": 3183,
-      "updated_at": "2026-12-17T04:34:43Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/hosts-switcher-v1.0.1/hosts-switcher.exe",
+      "sha256": "688e1e675f7707defae6cf607ea489c49368621307977db21c61d265a049588a",
+      "size_kb": 533,
+      "updated_at": "2026-12-17T05:42:12Z"
     },
     {
       "id": "json-editor",
@@ -76,6 +78,7 @@
       "description": "智能括号补全与回车自动缩进、行号折叠、括号匹配高亮、JS 过滤、树形视图、Diff 对比与代码生成",
       "author": "kevinh458",
       "badge": "开发工具",
+      "icon": "",
       "mode": "window",
       "keywords": [
         "json",
@@ -102,18 +105,19 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/json-editor-v1.0.0/json-editor.exe",
-      "sha256": "3d8ccd9ae85ff12fa5f9b40e6b48fe58db615cfa2025827e16eeb4b01d8f7e28",
+      "sha256": "43364e4f24b44bd687dd03033e8470e9a912dfd3671fa5d8830ef8f30ac8f08b",
       "size_kb": 3287,
-      "updated_at": "2026-12-17T04:35:09Z"
+      "updated_at": "2026-12-17T05:42:44Z"
     },
     {
       "id": "kill-process",
       "name": "关闭进程",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "后台无卡顿搜索系统进程、查看内存/CPU 占用并一键结束进程或进程树",
       "author": "kevinh458",
       "badge": "系统管理",
-      "mode": "window",
+      "icon": "",
+      "mode": "panel",
       "keywords": [
         "kill",
         "process",
@@ -138,19 +142,20 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.0/kill-process.exe",
-      "sha256": "d79dc5a8e22f437698ec35458c821fc7263f5878c0a6cc236668604e07e7cf3e",
-      "size_kb": 3221,
-      "updated_at": "2026-12-17T04:35:00Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/kill-process-v1.0.1/kill-process.exe",
+      "sha256": "8970cb595daa6724b80009a09925f134582d3a7a8e4a30f7a675a299a02ab0a3",
+      "size_kb": 541,
+      "updated_at": "2026-12-17T05:42:20Z"
     },
     {
       "id": "pulse-search",
       "name": "Pulse 全盘搜索",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "直连 PulseIndex 命名管道极速全盘搜索（退出自动断连释放内存）",
       "author": "kevinh458",
       "badge": "全盘搜索",
-      "mode": "window",
+      "icon": "",
+      "mode": "panel",
       "keywords": [
         "ps",
         "pulse",
@@ -175,19 +180,20 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.0/pulse-search.exe",
-      "sha256": "fd16384c6e3a083a3d3160a9e137142b03554bbf4136e1a2cb8af46902ad44c6",
-      "size_kb": 3310,
-      "updated_at": "2026-12-17T04:34:37Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/pulse-search-v1.0.1/pulse-search.exe",
+      "sha256": "18115fb92c0f74cae0c4dc4b8afc336897ae5fde3b744f1d0b41bb87c2e98559",
+      "size_kb": 599,
+      "updated_at": "2026-12-17T05:42:19Z"
     },
     {
       "id": "remote-desktop",
       "name": "远程桌面管理 (RemoteLI)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "管理并一键免密连接 Windows RDP 远程桌面服务器",
       "author": "kevinh458",
       "badge": "远程桌面",
-      "mode": "window",
+      "icon": "",
+      "mode": "panel",
       "keywords": [
         "remote",
         "remoteli",
@@ -214,10 +220,10 @@
           ]
         }
       ],
-      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.0/remote-desktop.exe",
-      "sha256": "82f0a5aec54a80dcceac1e89cfb45d8bdf6f6000cb8577ead11d087a741acb79",
-      "size_kb": 3193,
-      "updated_at": "2026-12-17T04:35:21Z"
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/remote-desktop-v1.0.1/remote-desktop.exe",
+      "sha256": "be6a8f6b2c79d71d39c5b100eb631a1084683295c90bb775111b0bb0bc47ec26",
+      "size_kb": 536,
+      "updated_at": "2026-12-17T05:42:18Z"
     },
     {
       "id": "screen-recorder",
@@ -226,6 +232,7 @@
       "description": "全屏/窗口/框选区域录屏，支持扬声器(WASAPI)+麦克风双轨混音、FFmpeg 路径管理与一键极速下载",
       "author": "kevinh458",
       "badge": "效率工具",
+      "icon": "",
       "mode": "window",
       "keywords": [
         "record",
@@ -253,9 +260,9 @@
         }
       ],
       "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/screen-recorder-v1.0.0/screen-recorder.exe",
-      "sha256": "765bff9e04cadde2527ec014155d7cd61a6fb826c2af69f95d680fca94a95e4e",
+      "sha256": "c599369dc6abdfe8a698e85e4e872cb5fbb8baffc5776b48c3f421dfe1273e9b",
       "size_kb": 4630,
-      "updated_at": "2026-12-17T04:34:54Z"
+      "updated_at": "2026-12-17T05:42:30Z"
     }
   ]
 }
