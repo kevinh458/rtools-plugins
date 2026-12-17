@@ -1,4 +1,31 @@
 {
   "registry_name": "RTools 官方插件源",
-  "plugins": []
+  "plugins": [
+    {
+      "id": "demo-uuid-gen",
+      "name": "UUID 生成器",
+      "version": "1.0.0",
+      "description": "快速生成随机 UUID v4 / 无横杠 UUID / 大写 UUID / 短随机 ID（支持输入数量批量生成）",
+      "author": "kevinh458",
+      "keywords": [
+        "uuid",
+        "guid",
+        "随机id",
+        "id"
+      ],
+      "features": {
+        "code": "uuid_gen",
+        "explain": "生成随机 UUID v4 与短 ID",
+        "cmds": [
+          "uuid",
+          "guid",
+          "随机id"
+        ]
+      },
+      "download_url": "https://github.com/kevinh458/rtools-plugins/releases/download/demo-uuid-gen-v1.0.0/demo-uuid-gen.exe",
+      "sha256": "09bab15eef5a3e0112fa2e0ae1d4ee3ae9ac741f76bb152fc0b74daf958cff18",
+      "size_kb": 293,
+      "updated_at": "2026-12-17T02:49:29Z"
+    }
+  ]
 }
